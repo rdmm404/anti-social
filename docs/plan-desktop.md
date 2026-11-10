@@ -76,6 +76,24 @@ Left over:
 - Subscribe on the watch page. For now it's on the channel page only.
 - The Save dialog doesn't show which playlists already hold the video.
 
+## Policy experiment (for milestone 4)
+
+Tried on 2026-11-10 with Chromium 155 on Linux, without touching the real install: Chromium ran under `bwrap --dev-bind / / --bind <scratch dir> /etc/chromium/policies/managed`, so a scratch folder stood in for the policy folder. No root needed, and nothing to undo.
+
+What the policy file held: `ExtensionInstallForcelist` with `<extension id>;<update URL>`, `IncognitoModeAvailability: 1`, `BrowserGuestModeEnabled: false`, `BrowserAddPersonEnabled: false`.
+
+- **Force-install works from our own URL**, with no Web Store. It needs the extension packed as a `.crx` (`chromium --pack-extension=dist --pack-extension-key=key.pem`), and an `updates.xml` beside it naming the ID and version. The ID comes from the key, so the key has to be kept.
+- **A new profile gets the extension by itself**, fetched from the update URL on first start.
+- **It can't be turned off or removed.** `chrome://extensions` says "Installed by enterprise policy", the switch is disabled and Remove is gone.
+- **`--incognito` opens a regular window**, with the extension running.
+- **`--disable-extensions` on the command line gets around it.** So does `--disable-extensions-except`. No policy closes that. It's as deliberate as opening another browser.
+- Guest windows and adding a profile were accepted by the policy but not tried by hand.
+
+For the setup script to decide:
+
+- Where the `.crx` and `updates.xml` live. The server URL is baked into each build, so one published `.crx` can't serve every self-hoster. The policy file could carry the server URL instead (`3rdparty.extensions.<id>`, read with `chrome.storage.managed`). Not tried.
+- The real folder is `/etc/chromium/policies/managed/` (Chrome: `/etc/opt/chrome/policies/managed/`) and needs root. Undoing it is deleting our one file there.
+
 ## Working on it
 
 - In `extension/`: `pnpm install`, `ANTI_SOCIAL_SERVER_URL=http://127.0.0.1:8080 pnpm build` (or `pnpm watch`), `pnpm check`, `pnpm test`. Develop against a local server (`mise run server`), so testing doesn't spend the owner's real budget. Rules that can be tested without a browser (routes, titles, later check-ins) get tests there.
