@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Drives the anti-social browser extension on the real youtube.com in a throwaway Chromium. See ../SKILL.md.
+# Every run lives in .verify/desktop-<run-id>/ at the repo root; .verify/desktop-current points at the latest.
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$0")/../../../.." && pwd)
+CHROMIUM=${VERIFY_CHROMIUM:-/usr/bin/chromium}
+export AGENT_BROWSER_SESSION=${VERIFY_SESSION:-verify-desktop}
+YT=https://www.youtube.com
+
+die() { echo "verify: $*" >&2; exit 1; }
+run_dir() { [ -e "$REPO/.verify/desktop-current" ] || die "no run; start one with: verify up"; readlink -f "$REPO/.verify/desktop-current"; }
+# agent-browser needs a newer Node than the system's.
+ab() { mise exec node@26.7.0 -- agent-browser "$@"; }
+# Prints the result as JSON.
+js() { ab eval "$1"; }
+
+up() {
+  local id; id=$(date +%Y%m%d-%H%M%S)
+  local dir="$REPO/.verify/desktop-$id"
+  mkdir -p "$dir/shots"
+  ln -sfn "desktop-$id" "$REPO/.verify/desktop-current"
+  (cd "$REPO/extension" && pnpm install --frozen-lockfile >/dev/null && pnpm check >/dev/null && pnpm build >/dev/null)
+  # A copy, so a rebuild during the run can't change what the browser has loaded.
+  cp -r "$REPO/extension/dist" "$dir/extension"
+  echo "run $id: extension built, evidence in $dir"
+}
+
+# Starts a fresh Chromium with the run's extension and nothing else: no profile, signed out.
+browser() {
+  local dir; dir=$(run_dir)
+  ab close >/dev/null 2>&1 || true
+  sleep 2 # The old browser has to be gone, or the next command reuses it without the extension.
+  ab --executable-path "$CHROMIUM" --extension "$dir/extension" open "$YT/" >/dev/null
+  loaded || die "the browser started without the extension; run: verify browser"
+  echo "browser: $("$CHROMIUM" --version), extension loaded, session $AGENT_BROWSER_SESSION"
+}
+
+# The content script marks <html> on every youtube.com page it runs on.
+loaded() {
+  for _ in $(seq 1 20); do
+    [ "$(js 'document.documentElement.dataset.asPage || ""')" != '""' ] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+doctor() {
+  local dir ok=1; dir=$(run_dir)
+  echo "run:       $dir"
+  [ -f "$dir/extension/manifest.json" ] && echo "extension: built, version $(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$dir/extension/manifest.json")" || { echo "extension: NOT BUILT"; ok=0; }
+  local where; where=$(js 'location.href' 2>/dev/null || true)
+  case "$where" in
+    \"https://www.youtube.com/*)
+      if loaded; then echo "browser:   on $where, extension running"; else echo "browser:   on $where WITHOUT the extension"; ok=0; fi ;;
+    *) echo "browser:   NOT on youtube.com (${where:-not running})"; ok=0 ;;
+  esac
+  curl -fs -m 10 -o /dev/null "$YT/" && echo "youtube:   reachable" || { echo "youtube:   UNREACHABLE"; ok=0; }
+  [ $ok = 1 ] && echo "doctor: ready" || { echo "doctor: NOT READY"; return 1; }
+}
+
+# Where the browser is, and what the extension made of it.
+page() {
+  js 'JSON.stringify({url: location.pathname + location.search, page: document.documentElement.dataset.asPage ?? null, title: document.title})'
+}
+
+open_() {
+  local to=${1:?usage: verify open <path or url>}
+  [[ $to = http* ]] || to="$YT$to"
+  ab open "$to" >/dev/null
+  page
+}
+
+# How many elements matching a selector are on screen (laid out, not display:none).
+visible() {
+  local sel=${1:?usage: verify visible <css selector>}
+  js "[...document.querySelectorAll($(printf '%s' "$sel" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'))].filter(e => e.getClientRects().length > 0).length"
+}
+
+wait_for() {
+  local sel=${1:?usage: verify wait-for <css selector> [seconds]} timeout=${2:-20} end=$((SECONDS + ${2:-20}))
+  while [ $SECONDS -lt $end ]; do
+    local n; n=$(visible "$sel")
+    [ "$n" != 0 ] && { echo "$n visible: $sel"; return 0; }
+    sleep 0.5
+  done
+  die "nothing visible matching '$sel' within ${timeout}s"
+}
+
+shot() {
+  local name=${1:?usage: verify shot <name>} out
+  out="$(run_dir)/shots/$name.png"
+  ab screenshot "$out" >/dev/null
+  page >"$(run_dir)/shots/$name.page.txt"
+  echo "$out"
+}
+
+down() {
+  ab close >/dev/null 2>&1 || true
+  echo "browser closed; evidence kept in $(run_dir)"
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  up) up ;;
+  browser) browser ;;
+  doctor) doctor ;;
+  open) open_ "$@" ;;
+  page) page ;;
+  visible) visible "$@" ;;
+  wait-for) wait_for "$@" ;;
+  js) js "$@" ;;
+  ab) ab "$@" ;;
+  shot) shot "$@" ;;
+  down) down ;;
+  *) sed -n '2,3p' "$0"; echo "commands: up browser doctor open page visible wait-for js ab shot down"; exit 1 ;;
+esac

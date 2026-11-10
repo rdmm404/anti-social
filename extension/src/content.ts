@@ -1,0 +1,63 @@
+import { home } from "./home";
+import { rewritten, route } from "./routes";
+import { autoplayOff, cleanTitles } from "./page";
+import { recolour } from "./recolour";
+
+const root = document.documentElement;
+
+/** Marks the page for the stylesheet, or leaves a page we don't keep. */
+function enforce(): void {
+  const to = route(location.href);
+  if ("redirect" in to) {
+    root.dataset.asPage = "blocked";
+    location.replace(to.redirect);
+    return;
+  }
+  root.dataset.asPage = to.page;
+  home(to.page === "home");
+  if (to.page !== "watch") for (const video of document.querySelectorAll("video")) video.pause();
+}
+
+enforce();
+recolour();
+// YouTube changes pages without loading them. The Navigation API sees every such change.
+navigation.addEventListener("currententrychange", enforce);
+document.addEventListener("yt-navigate-finish", enforce);
+
+// A link to a page we don't keep goes where the page itself would send you: a Short opens as a video.
+document.addEventListener(
+  "click",
+  (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    const link = event.composedPath().find((el): el is HTMLAnchorElement => el instanceof HTMLAnchorElement && !!el.href);
+    const target = link && rewritten(link.href);
+    if (!target) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.ctrlKey || event.metaKey || event.shiftKey) window.open(target, "_blank", "noopener");
+    else location.assign(target);
+  },
+  true,
+);
+
+// Video plays on the watch page only: no channel trailers, previews or miniplayer.
+document.addEventListener(
+  "play",
+  (event) => {
+    if (root.dataset.asPage !== "watch" && event.target instanceof HTMLVideoElement) event.target.pause();
+  },
+  true,
+);
+
+let queued = false;
+new MutationObserver(() => {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    home(root.dataset.asPage === "home");
+    recolour();
+    cleanTitles();
+    autoplayOff();
+  });
+}).observe(root, { childList: true, subtree: true, characterData: true });

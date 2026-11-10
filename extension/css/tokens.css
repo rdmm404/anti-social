@@ -1,0 +1,20 @@
+/* The shared look, as in the settings page (server/internal/web/templates/layout.html). */
+:root {
+  --as-bg: #181825;
+  --as-surface: #1e1e2e;
+  --as-surface2: #313244;
+  --as-fg: #cdd6f4;
+  --as-muted: #a6adc8;
+  --as-line: #313244;
+  --as-accent: #bd93f9;
+  --as-on-accent: #000000;
+  --as-warning: #f9e2af;
+  --as-problem: #f38ba8;
+  --as-font: "JetBrains Mono", ui-monospace, monospace;
+  --as-text: 13px;
+  --as-h1: 22px;
+  --as-h2: 18px;
+  --as-h3: 15px;
+  --as-u: 5px;
+  --as-r: 1px;
+}

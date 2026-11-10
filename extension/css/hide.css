@@ -1,0 +1,70 @@
+/*
+ * What anti-social takes out of youtube.com. One selector per line, each with what it is, so a
+ * rule that stops matching after YouTube changes its page is easy to find.
+ */
+
+/* A page we don't keep, for the moment before the redirect. */
+html[data-as-page="blocked"] body { visibility: hidden; }
+
+/* Home is our search box (home.css). */
+html[data-as-page="home"] ytd-app { display: none !important; }
+
+/* The guide: Home, Shorts, Subscriptions, You, Explore. Nothing in it leads anywhere we keep. */
+#guide,
+#guide-button,
+ytd-mini-guide-renderer,
+tp-yt-app-drawer { display: none !important; }
+ytd-app { --ytd-mini-guide-width: 0px !important; --app-drawer-width: 0px !important; }
+ytd-page-manager { margin-left: 0 !important; }
+
+/* Masthead: voice search, the AI companion, create, notifications. */
+#voice-search-button,
+#ai-companion-button,
+ytd-masthead ytd-button-renderer:has(a[href*="/upload"]),
+ytd-notification-topbar-button-renderer,
+#country-code { display: none !important; }
+
+/* Recommendations beside and below a video. The playlist panel and live chat stay. */
+ytd-watch-next-secondary-results-renderer,
+#related,
+ytd-watch-flexy #secondary:not(:has(ytd-playlist-panel-renderer:not([hidden]), ytd-live-chat-frame, ytd-engagement-panel-section-list-renderer:not([visibility="ENGAGEMENT_PANEL_VISIBILITY_HIDDEN"]))) { display: none !important; }
+
+/* What the player offers when a video pauses or ends, and the autoplay switch. */
+.ytp-endscreen-content,
+.html5-endscreen,
+.ytp-fullscreen-grid,
+.ytp-ce-element,
+.ytp-pause-overlay,
+.ytp-suggestion-set,
+.ytp-autonav-endscreen-countdown-overlay,
+.ytp-autonav-toggle,
+.ytp-autonav-toggle-button-container,
+[data-tooltip-target-id="ytp-autonav-toggle-button"],
+.ytp-next-button:not([data-tooltip-title*="laylist"]),
+.ytp-miniplayer-button,
+ytd-miniplayer { display: none !important; }
+
+/* Shorts shelves. A Short found by search or on a channel still opens, as a regular video. */
+ytd-reel-shelf-renderer,
+ytd-rich-shelf-renderer[is-shorts],
+ytd-rich-section-renderer:has(a[href^="/shorts/"]),
+grid-shelf-view-model:has(a[href^="/shorts/"]),
+yt-chip-cloud-chip-renderer:has([title="Shorts"]) { display: none !important; }
+
+/* Search: ads, and shelves of other things to watch ("People also watched", "For you"). */
+ytd-search-pyv-renderer,
+ytd-ad-slot-renderer,
+ytd-in-feed-ad-layout-renderer,
+ytd-promoted-sparkles-web-renderer,
+#player-ads,
+ytd-search ytd-shelf-renderer,
+ytd-search ytd-horizontal-card-list-renderer,
+ytd-search yt-lockup-view-model:has(a[href*="/shorts/"]) ~ ytd-reel-shelf-renderer { display: none !important; }
+
+/* Previews that play when the pointer rests on a thumbnail. */
+ytd-video-preview,
+#mouseover-overlay,
+ytd-thumbnail-overlay-loading-preview-renderer { display: none !important; }
+
+/* Channel pages: the trailer that plays by itself. */
+ytd-channel-video-player-renderer { display: none !important; }

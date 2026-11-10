@@ -1,0 +1,13 @@
+/* Chrome fills in the extension's ID, so these load from the extension, not from youtube.com. */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 700;
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+  font-display: swap;
+}

@@ -1,0 +1,50 @@
+#as-home {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--as-bg);
+  color: var(--as-fg);
+  font: var(--as-text) / 1.5 var(--as-font);
+}
+#as-home form {
+  display: grid;
+  gap: calc(var(--as-u) * 4);
+  width: min(640px, calc(100vw - var(--as-u) * 8));
+  margin-bottom: 20vh;
+}
+#as-home h1 {
+  margin: 0;
+  font-size: var(--as-h1);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+#as-home .as-row {
+  display: flex;
+  gap: calc(var(--as-u) * 2);
+}
+#as-home input {
+  flex: 1;
+  min-width: 0;
+  padding: calc(var(--as-u) * 2) calc(var(--as-u) * 3);
+  background: var(--as-surface);
+  color: var(--as-fg);
+  border: 1px solid var(--as-line);
+  border-radius: var(--as-r);
+  font: inherit;
+  outline: none;
+}
+#as-home input::placeholder { color: var(--as-muted); }
+#as-home input:focus { border-color: var(--as-accent); }
+#as-home button {
+  padding: calc(var(--as-u) * 2) calc(var(--as-u) * 4);
+  background: var(--as-accent);
+  color: var(--as-on-accent);
+  border: 0;
+  border-radius: var(--as-r);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#as-home button:focus-visible { outline: 2px solid var(--as-fg); outline-offset: 2px; }
