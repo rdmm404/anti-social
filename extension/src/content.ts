@@ -1,4 +1,5 @@
 import * as budget from "./budget";
+import { controls } from "./controls";
 import { home } from "./home";
 import { rewritten, route } from "./routes";
 import { autoplayOff, cleanTitles } from "./page";
@@ -18,6 +19,7 @@ function enforce(): void {
   root.dataset.asPage = to.page;
   home(to.page === "home");
   budget.setPage(to.page);
+  controls();
   if (to.page !== "watch") for (const video of document.querySelectorAll("video")) video.pause();
 }
 
@@ -62,7 +64,11 @@ new MutationObserver(() => {
     home(root.dataset.asPage === "home");
     recolour();
     budget.draw();
+    controls();
     cleanTitles();
     autoplayOff();
   });
 }).observe(root, { childList: true, subtree: true, characterData: true });
+
+// inpage.ts says which channel or video the page shows by writing it on <html>.
+new MutationObserver(controls).observe(root, { attributes: true, attributeFilter: ["data-as-channel", "data-as-video"] });

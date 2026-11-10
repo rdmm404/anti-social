@@ -69,6 +69,33 @@ ytd-thumbnail-overlay-loading-preview-renderer { display: none !important; }
 /* Channel pages: the trailer that plays by itself. */
 ytd-channel-video-player-renderer { display: none !important; }
 
-/* YouTube's own offers: the Premium trial card. */
+/* YouTube's own offers: the Premium trial card, and a channel's shop under its video. */
+ytd-merch-shelf-renderer,
 ytd-mealbar-promo-renderer,
 yt-mealbar-promo-renderer { display: none !important; }
+
+/*
+ * The library is ours (controls.ts puts our Subscribe and Save in their place). YouTube's own
+ * need a YouTube account, and would keep a second library there.
+ */
+/* Channel page: the row holding Subscribe and Join. */
+html[data-as-page="channel"] yt-page-header-view-model yt-flexible-actions-view-model,
+/* Watch page: Subscribe and its bell, */
+ytd-watch-metadata #subscribe-button,
+ytd-watch-metadata #notification-preference-button,
+/* Download, Save, Clip and Thanks, */
+ytd-watch-metadata #flexible-item-buttons,
+/* and the "..." menu the same things move into when the page is narrow. */
+ytd-watch-metadata ytd-menu-renderer > yt-button-shape#button-shape,
+ytd-watch-metadata ytd-menu-renderer > yt-icon-button#button,
+/* A channel in search results: Subscribe. */
+ytd-channel-renderer #subscribe-button,
+ytd-channel-renderer #buttons,
+/* The "..." on a video in a list: Add to queue, Save to Watch later, Save to playlist. */
+.ytLockupMetadataViewModelMenuButton,
+/* Watch later and Add to queue, which show on a thumbnail under the pointer. */
+yt-thumbnail-hover-overlay-toggle-actions-view-model,
+ytd-thumbnail-overlay-toggle-button-renderer,
+ytd-video-renderer #menu,
+ytd-playlist-video-renderer #menu,
+ytd-playlist-panel-video-renderer #menu { display: none !important; }

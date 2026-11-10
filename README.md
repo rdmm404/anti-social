@@ -194,7 +194,7 @@ one, has to be uninstalled first.
 
 ## Desktop extension
 
-`extension/` is a Chromium extension that runs on youtube.com (ADR 0003). The home page is a search box, the feed, recommendations, end screens, autoplay and Shorts shelves are gone, a Short opens as a regular video, titles are cleaned and thumbnails are frames from the video. Any youtube.com page it doesn't know goes home. It keeps to the same budget and sessions as the other clients: it checks in with the Go server while YouTube's player plays, and pauses the video when the server says stop. Subscriptions, playlists and history come next (`docs/plan-desktop.md`).
+`extension/` is a Chromium extension that runs on youtube.com (ADR 0003). The home page is a search box over your subscriptions, playlists and history, which are kept on the Go server and shared with the other clients. The feed, recommendations, end screens, autoplay and Shorts shelves are gone, a Short opens as a regular video, titles are cleaned and thumbnails are frames from the video. Any youtube.com page it doesn't know goes home. It keeps to the same budget and sessions as the other clients: it checks in with the Go server while YouTube's player plays, and pauses the video when the server says stop.
 
 The server's address is built in:
 

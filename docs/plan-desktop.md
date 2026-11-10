@@ -18,7 +18,7 @@ The owner made these calls; build to them.
 - **A regular extension.** SponsorBlock and the browser-policy setup script are milestone 4. A browser without the extension gets around it, and that's accepted.
 - **Chromium only**, loaded unpacked from `extension/dist`. No Firefox, and no store listing before milestone 7.
 - **Signed in to YouTube or not, it works the same.** The owner isn't. Nothing depends on a YouTube account.
-- **Home is a bare search box** until slice 3 puts subscriptions and playlists there.
+- **Home is a search box** with subscriptions and playlists under it (slice 3). No feed.
 - **Shorts play as regular videos**: a Shorts link goes to the watch page, as on the phone. Shorts shelves and the swipe feed are hidden. **Comments are shown.**
 - **Unknown pages go home.** Only home, search, watch, channel and playlist pages are kept, so a feed YouTube adds later is blocked without being listed.
 - **Fail closed.** From slice 2, a watch page where the extension can't find the video element is blocked, so a YouTube change can't silently turn the budget off.
@@ -61,12 +61,20 @@ Left over, for the owner to look at:
 - "A video that already took up a slot today shows no gate" (`docs/plan-hosted.md`) isn't built: the gate goes by the session state alone, as on the TV.
 - Ad time isn't counted and ads aren't stopped. See Open.
 
-### 3. The library: subscriptions, playlists, history and usage
+### 3. The library: subscriptions, playlists, history and usage (built)
 
-- Home shows subscriptions and playlists from our server under the search box.
-- Subscribe and unsubscribe on channel pages, add to a playlist from the watch page, a history page, and the day's usage. YouTube's own controls for these are hidden.
+- Home shows subscriptions and playlists from our server under the search box. `/#playlist/<id>` is one playlist, with remove and delete. `/#history` is the last seven days' usage and what was watched, on any device.
+- Subscribe on channel pages and Save on watch pages are ours (`src/controls.ts`). YouTube's own Subscribe, Save, Download, Watch later and "..." menus are hidden.
+- The channel's `UC…` ID and the video's length aren't in the DOM. `src/inpage.ts` runs in the page's world and passes them on from YouTube's own page data.
 
-Done when a channel subscribed to in the extension shows up on the phone, and a video watched on the phone shows in the extension's history.
+Done when a channel subscribed to in the extension shows up on the phone, and a video watched on the phone shows in the extension's history. Proven on 2026-11-10 as far as the server (`features/library.md`): the subscription is stored under the ID the phone uses, and a check-in sent as another device showed in history. Not yet looked at on the phone itself.
+
+Left over:
+
+- "Next" at the end of a video opened from one of our playlists, as the phone has.
+- Importing a YouTube playlist from its page.
+- Subscribe on the watch page. For now it's on the channel page only.
+- The Save dialog doesn't show which playlists already hold the video.
 
 ## Working on it
 

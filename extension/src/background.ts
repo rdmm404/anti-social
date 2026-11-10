@@ -95,6 +95,9 @@ function handle(request: Request, tabId?: number): Promise<unknown> {
       return pair();
     case "claim":
       return claim(tabId);
+    case "api":
+      if (!request.path.startsWith("/api/")) return Promise.resolve(UNREACHABLE);
+      return call<unknown>(request.method, request.path, request.body);
     case "playing":
       return tabId === undefined ? Promise.resolve() : nowPlaying(tabId);
   }

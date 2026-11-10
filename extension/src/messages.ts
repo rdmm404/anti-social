@@ -52,7 +52,9 @@ export type Request =
   /** Ask whether the pairing was approved. `paired` is true once this browser has its token. */
   | { type: "claim" }
   /** This tab started playing. Every other tab is told to pause. */
-  | { type: "playing" };
+  | { type: "playing" }
+  /** Any other call to the server's API, as this device. library.ts has the typed ones. */
+  | { type: "api"; method: "GET" | "POST" | "DELETE"; path: string; body?: unknown };
 
 export type Reply<R extends Request> = R extends { type: "status" | "session" }
   ? Result<Status>
@@ -62,7 +64,9 @@ export type Reply<R extends Request> = R extends { type: "status" | "session" }
       ? Result<Pairing>
       : R extends { type: "claim" }
         ? Result<{ paired: boolean }>
-        : void;
+        : R extends { type: "api" }
+          ? Result<unknown>
+          : void;
 
 /** Sent by the background worker to a tab that should stop playing. */
 export type Pause = { type: "pause" };

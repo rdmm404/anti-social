@@ -28,7 +28,7 @@ for (const file of ["jetbrains-mono-latin-400-normal.woff2", "jetbrains-mono-lat
 }
 
 const options = {
-  entryPoints: { content: "src/content.ts", background: "src/background.ts", page: "css/page.css" },
+  entryPoints: { content: "src/content.ts", background: "src/background.ts", inpage: "src/inpage.ts", page: "css/page.css" },
   define: { SERVER: JSON.stringify(server), BAKED_TOKEN: JSON.stringify(token) },
   outdir: out,
   bundle: true,

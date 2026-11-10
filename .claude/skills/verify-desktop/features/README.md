@@ -11,7 +11,7 @@ The maintained source for verifying what a user sees on youtube.com with the ext
 ## Driving conventions
 
 - Wait on elements with `$V wait-for`, never a fixed sleep.
-- Recipes name YouTube's elements by selector. When one stops matching, YouTube changed its page: fix `extension/css/hide.css` or `extension/src/page.ts`, and the recipe.
+- Recipes name YouTube's elements by selector. When one stops matching, YouTube changed its page: fix `extension/css/hide.css`, `extension/src/page.ts` or `extension/src/controls.ts`, and the recipe.
 
 ## Proof and skip reporting
 
@@ -27,12 +27,11 @@ Each file has an H1, one paragraph on the user-visible behaviour, then four H2s 
 
 Proven in headless Chromium 155 on 2026-11-10, except where a file says otherwise.
 
-- [Home](./home.md): youtube.com is a search box and nothing else.
+- [Home](./home.md): youtube.com is a search box over the library, with no feed.
 - [Pages](./pages.md): which pages are kept, and where the others go. Shorts open as regular videos.
 - [Hiding](./hiding.md): what's taken off the pages that are kept.
 - [Titles and thumbnails](./branding.md): plain titles, frames for thumbnails, and the restyle.
 - [Pairing](./pairing.md): a new browser signs in by having its code approved on the settings page.
 - [Session gate](./session-gate.md): no session means no browsing; the 1-3 picker opens one.
 - [Playing a video](./playing.md): check-ins charged to the budget, and the stop when it runs out.
-
-_Not built yet:_ subscriptions, playlists, history and usage from our server (slice 3).
+- [Library](./library.md): subscriptions, playlists, history and usage from our server, and our Subscribe and Save in place of YouTube's.

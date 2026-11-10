@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { minutesText, videosText } from "../src/format";
+import { clock, dayText, minutesText, videosText } from "../src/format";
 
 test.each([
   [0, "0m"],
@@ -15,4 +15,17 @@ test.each([
 test("videos are counted in words", () => {
   expect(videosText(1)).toBe("1 video");
   expect(videosText(2)).toBe("2 videos");
+});
+
+test.each([
+  [0, "0:00"],
+  [62, "1:02"],
+  [3723, "1:02:03"],
+])("a video of %d seconds is %s long", (seconds, text) => {
+  expect(clock(seconds)).toBe(text);
+});
+
+test("days are named, and today is Today", () => {
+  expect(dayText("2026-11-10", "2026-11-10")).toBe("Today");
+  expect(dayText("2026-11-09", "2026-11-10")).toBe("Mon 9 Nov");
 });

@@ -33,6 +33,21 @@ export function gated(): boolean {
   return broken || view.kind !== "status" || view.status.state !== "open";
 }
 
+const watchers: (() => void)[] = [];
+
+/** Called whenever what we know from the server changes. */
+export function onUpdate(listener: () => void): void {
+  watchers.push(listener);
+}
+
+/** The latest status, once the server has answered. */
+export const status = () => (view.kind === "status" ? view.status : null);
+
+/** Whether this browser still has to pair, and the code waiting for approval if it has started. */
+export const pairing = () => (view.kind === "unpaired" ? { code: view.code, error } : null);
+
+export const startPairing = () => act(pair);
+
 /** Called whenever the gate goes up or down. */
 export function onChange(listener: () => void): void {
   listeners.push(listener);
@@ -62,6 +77,7 @@ export function fail(failure: Failure): void {
   else if (failure.kind === "unreachable") set({ kind: "unreachable", message: failure.message });
   else error = failure.message;
   draw();
+  for (const watcher of watchers) watcher();
 }
 
 export async function refresh(): Promise<void> {
@@ -89,6 +105,7 @@ function set(to: View): void {
   else if (to.kind === "unreachable") inSeconds = 15;
   wake = setTimeout(() => void refresh(), Math.min(inSeconds, 3600) * 1000);
   draw();
+  for (const watcher of watchers) watcher();
 }
 
 async function pair(): Promise<void> {
@@ -159,7 +176,8 @@ function panel(): Panel {
   }
 }
 
-function meterText(): string {
+/** What's left, in a few words: `2h left`, or `2 videos · 2h` during a session. */
+export function meterText(): string {
   if (view.kind !== "status") return view.kind === "unpaired" ? "not paired" : "";
   const { status } = view;
   const time = minutesText(status.remaining_seconds);

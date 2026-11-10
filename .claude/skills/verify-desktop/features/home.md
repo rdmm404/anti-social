@@ -1,10 +1,10 @@
 # Home
 
-youtube.com's home page is a search box and nothing else: no feed. Searching goes to YouTube's results page. Pasting a YouTube link opens what it points at.
+youtube.com's home page is ours: a search box with the library under it (`library.md`), and no feed. Searching goes to YouTube's results page. Pasting a YouTube link opens what it points at.
 
 ## Sub-features
 
-- `home-bare` the home page shows the search box, and none of YouTube's page.
+- `home-bare` the home page shows the search box and the library, and none of YouTube's page.
 - `home-search` typing a query and pressing Enter opens the results.
 - `home-link` pasting a video link opens the video. A Shorts link or a youtu.be link opens it as a regular video.
 
