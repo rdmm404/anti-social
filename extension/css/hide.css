@@ -68,3 +68,7 @@ ytd-thumbnail-overlay-loading-preview-renderer { display: none !important; }
 
 /* Channel pages: the trailer that plays by itself. */
 ytd-channel-video-player-renderer { display: none !important; }
+
+/* YouTube's own offers: the Premium trial card. */
+ytd-mealbar-promo-renderer,
+yt-mealbar-promo-renderer { display: none !important; }

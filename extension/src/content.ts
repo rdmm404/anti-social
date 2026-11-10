@@ -1,6 +1,8 @@
+import * as budget from "./budget";
 import { home } from "./home";
 import { rewritten, route } from "./routes";
 import { autoplayOff, cleanTitles } from "./page";
+import { startPlayer } from "./player";
 import { recolour } from "./recolour";
 
 const root = document.documentElement;
@@ -15,11 +17,13 @@ function enforce(): void {
   }
   root.dataset.asPage = to.page;
   home(to.page === "home");
+  budget.setPage(to.page);
   if (to.page !== "watch") for (const video of document.querySelectorAll("video")) video.pause();
 }
 
 enforce();
 recolour();
+startPlayer();
 // YouTube changes pages without loading them. The Navigation API sees every such change.
 navigation.addEventListener("currententrychange", enforce);
 document.addEventListener("yt-navigate-finish", enforce);
@@ -57,6 +61,7 @@ new MutationObserver(() => {
     queued = false;
     home(root.dataset.asPage === "home");
     recolour();
+    budget.draw();
     cleanTitles();
     autoplayOff();
   });

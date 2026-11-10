@@ -4,7 +4,8 @@ The maintained source for verifying what a user sees on youtube.com with the ext
 
 ## Baseline preconditions
 
-- A run started with `$V up` and `$V browser`, and `$V doctor` ending in `doctor: ready`.
+- A run started with `$V up` and `$V browser --signed-in` (plain `$V browser` for pairing), and `$V doctor` ending in `doctor: ready`.
+- The run's database starts empty apart from the `configured` owner device, so no session is open: every page but home shows the session gate. Recipes that look at a page start a session first (`session-gate.md`, "Open a session").
 - The machine needs internet: every recipe runs against the live youtube.com.
 
 ## Driving conventions
@@ -24,11 +25,14 @@ Each file has an H1, one paragraph on the user-visible behaviour, then four H2s 
 
 ## Features
 
-All four were proven in headless Chromium 155 on 2026-11-10.
+Proven in headless Chromium 155 on 2026-11-10, except where a file says otherwise.
 
 - [Home](./home.md): youtube.com is a search box and nothing else.
 - [Pages](./pages.md): which pages are kept, and where the others go. Shorts open as regular videos.
 - [Hiding](./hiding.md): what's taken off the pages that are kept.
 - [Titles and thumbnails](./branding.md): plain titles, frames for thumbnails, and the restyle.
+- [Pairing](./pairing.md): a new browser signs in by having its code approved on the settings page.
+- [Session gate](./session-gate.md): no session means no browsing; the 1-3 picker opens one.
+- [Playing a video](./playing.md): check-ins charged to the budget, and the stop when it runs out.
 
-_Not built yet:_ pairing, the session gate, check-ins and the budget (slice 2); subscriptions, playlists, history and usage (slice 3).
+_Not built yet:_ subscriptions, playlists, history and usage from our server (slice 3).

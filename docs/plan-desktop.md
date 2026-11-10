@@ -32,7 +32,7 @@ The owner made these calls; build to them.
 ## Open
 
 - Since the extension runs inside the user's YouTube session, it could use their YouTube history and playlists instead of tracking our own. Phone and TV extract anonymously and can't see those, so the library would differ between devices. Not decided; slice 3 builds on our server unless the owner says otherwise.
-- YouTube plays ads on its own `<video>` element before and during a video. Slice 2 has to decide whether ad time counts against the budget.
+- YouTube plays ads on its own `<video>` element before and during a video. For now ad time isn't counted against the budget and ads aren't stopped. Not decided.
 
 ## Slices
 
@@ -44,16 +44,22 @@ The owner made these calls; build to them.
 
 Done when the four recipes in `.claude/skills/verify-desktop/features/` pass. They did on 2026-11-10.
 
-### 2. The server: pairing, check-ins, the budget and sessions
+### 2. The server: pairing, check-ins, the budget and sessions (built)
 
-- A background service worker holding the server URL and the device token (`chrome.storage.local`), with an options page to set the server URL.
+- The server URL is baked in at build time (`ANTI_SOCIAL_SERVER_URL`), as the Android apps bake theirs, so the extension needs no options page and no permission prompt. The device token lives in `chrome.storage.local`.
+- A background service worker makes every server call, and tells the last playing tab to pause when another starts.
 - Pairing as in Settled decisions.
-- The session gate from `docs/plan-hosted.md` ("Alongside"), over every kept page except home's history once that exists: the 1-3 picker, when the next session opens, when the day resets.
-- Check-ins on YouTube's `<video>`: a port of `WatchedStretches` and `Watch` to TypeScript with their tests, reporting about every 15 seconds, pausing when the server refuses or the expiry passes.
-- Fail closed and one tab at a time, as in Settled decisions.
-- `verify-desktop` grows a disposable server and database, as `verify-android` has.
+- The session gate over every kept page except home: the 1-3 picker, when the next session opens, when the day resets. It also covers unpaired, server unreachable, and a watch page with no video element (fail closed). The meter sits in the masthead.
+- Check-ins on YouTube's `<video>`: `WatchedStretches` and `Watch` ported to TypeScript with tests, reporting about every 15 seconds, pausing when the server refuses or the expiry passes.
+- `verify-desktop` has a disposable server and database.
 
-Done when the extension pairs through the settings page, starts a session, plays a video, the server logs its check-ins, and a refused check-in pauses the video.
+Done when the extension pairs through the settings page, starts a session, plays a video, the server logs its check-ins, and a refused check-in pauses the video. It did on 2026-11-10 (`features/pairing.md`, `session-gate.md`, `playing.md`).
+
+Left over, for the owner to look at:
+
+- One tab at a time, the unreachable-server gate and the no-video gate are built but unproven.
+- "A video that already took up a slot today shows no gate" (`docs/plan-hosted.md`) isn't built: the gate goes by the session state alone, as on the TV.
+- Ad time isn't counted and ads aren't stopped. See Open.
 
 ### 3. The library: subscriptions, playlists, history and usage
 
@@ -64,7 +70,7 @@ Done when a channel subscribed to in the extension shows up on the phone, and a 
 
 ## Working on it
 
-- In `extension/`: `pnpm install`, `pnpm build` (or `pnpm watch`), `pnpm check`, `pnpm test`. Rules that can be tested without a browser (routes, titles, later check-ins) get tests there.
+- In `extension/`: `pnpm install`, `ANTI_SOCIAL_SERVER_URL=http://127.0.0.1:8080 pnpm build` (or `pnpm watch`), `pnpm check`, `pnpm test`. Develop against a local server (`mise run server`), so testing doesn't spend the owner's real budget. Rules that can be tested without a browser (routes, titles, later check-ins) get tests there.
 - YouTube changes its page often and serves different versions to different visitors. Check a selector against the live DOM before trusting it, and keep each one in `hide.css` or `page.ts` with a note of what it is.
 - Prove each slice's criterion with the `verify-desktop` skill. When a slice adds a feature, add or update its file in `features/`.
 - Commit after each slice. Ask the owner before pushing or changing the server.

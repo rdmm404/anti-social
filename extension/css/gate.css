@@ -1,0 +1,76 @@
+/* The budget meter, in the masthead. */
+#as-meter {
+  align-self: center;
+  margin-right: calc(var(--as-u) * 3);
+  color: var(--as-muted);
+  font: var(--as-text) / 1.5 var(--as-font);
+  white-space: nowrap;
+}
+
+/* The session gate: the page stays behind it, blurred and dimmed. */
+html[data-as-gated] ytd-page-manager {
+  filter: blur(10px);
+  pointer-events: none;
+  user-select: none;
+}
+#as-gate {
+  position: fixed;
+  inset: 56px 0 0 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: #181825b3;
+  color: var(--as-fg);
+  font: var(--as-text) / 1.5 var(--as-font);
+}
+#as-gate .as-panel {
+  display: grid;
+  gap: calc(var(--as-u) * 3);
+  width: min(420px, calc(100vw - var(--as-u) * 8));
+  padding: calc(var(--as-u) * 5);
+  background: var(--as-surface);
+  border: 1px solid var(--as-line);
+  border-radius: var(--as-r);
+}
+#as-gate h1 {
+  margin: 0;
+  font-size: var(--as-h1);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+#as-gate p {
+  margin: 0;
+  color: var(--as-muted);
+}
+#as-gate .as-code {
+  color: var(--as-fg);
+  font-size: var(--as-h2);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#as-gate .as-problem {
+  padding-left: calc(var(--as-u) * 2);
+  border-left: 2px solid var(--as-problem);
+  color: var(--as-problem);
+}
+#as-gate .as-row {
+  display: flex;
+  gap: calc(var(--as-u) * 2);
+}
+#as-gate button {
+  min-width: calc(var(--as-u) * 12);
+  padding: calc(var(--as-u) * 2) calc(var(--as-u) * 4);
+  background: var(--as-accent);
+  color: var(--as-on-accent);
+  border: 0;
+  border-radius: var(--as-r);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#as-gate button:focus-visible {
+  outline: 2px solid var(--as-fg);
+  outline-offset: 2px;
+}

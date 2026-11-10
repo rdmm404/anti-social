@@ -1,23 +1,55 @@
 {
   "manifest_version": 3,
   "name": "anti-social",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "YouTube for watching less: no feed, no recommendations, plain titles and frames for thumbnails.",
   "minimum_chrome_version": "120",
-  "host_permissions": ["*://www.youtube.com/*", "*://youtube.com/*", "*://i.ytimg.com/*"],
-  "permissions": ["declarativeNetRequestWithHostAccess"],
+  "host_permissions": [
+    "*://www.youtube.com/*",
+    "*://youtube.com/*",
+    "*://i.ytimg.com/*"
+  ],
+  "permissions": [
+    "declarativeNetRequestWithHostAccess",
+    "storage"
+  ],
   "declarative_net_request": {
-    "rule_resources": [{ "id": "rules", "enabled": true, "path": "rules.json" }]
+    "rule_resources": [
+      {
+        "id": "rules",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
   },
   "content_scripts": [
     {
-      "matches": ["*://www.youtube.com/*", "*://youtube.com/*"],
+      "matches": [
+        "*://www.youtube.com/*",
+        "*://youtube.com/*"
+      ],
       "run_at": "document_start",
-      "css": ["fonts.css", "page.css"],
-      "js": ["content.js"]
+      "css": [
+        "fonts.css",
+        "page.css"
+      ],
+      "js": [
+        "content.js"
+      ]
     }
   ],
   "web_accessible_resources": [
-    { "resources": ["fonts/*"], "matches": ["*://www.youtube.com/*", "*://youtube.com/*"] }
-  ]
+    {
+      "resources": [
+        "fonts/*"
+      ],
+      "matches": [
+        "*://www.youtube.com/*",
+        "*://youtube.com/*"
+      ]
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

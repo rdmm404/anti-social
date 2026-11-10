@@ -194,16 +194,18 @@ one, has to be uninstalled first.
 
 ## Desktop extension
 
-`extension/` is a Chromium extension that runs on youtube.com (ADR 0003). For now it only restyles and hides, with no server connection: the home page is a search box, the feed, recommendations, end screens, autoplay and Shorts shelves are gone, a Short opens as a regular video, titles are cleaned and thumbnails are frames from the video. Any youtube.com page it doesn't know goes home. The budget and sessions come next (`docs/plan-desktop.md`).
+`extension/` is a Chromium extension that runs on youtube.com (ADR 0003). The home page is a search box, the feed, recommendations, end screens, autoplay and Shorts shelves are gone, a Short opens as a regular video, titles are cleaned and thumbnails are frames from the video. Any youtube.com page it doesn't know goes home. It keeps to the same budget and sessions as the other clients: it checks in with the Go server while YouTube's player plays, and pauses the video when the server says stop. Subscriptions, playlists and history come next (`docs/plan-desktop.md`).
+
+The server's address is built in:
 
 ```sh
 cd extension
 pnpm install
-pnpm build    # writes extension/dist; `pnpm watch` rebuilds on change
+ANTI_SOCIAL_SERVER_URL=https://api.example.org pnpm build    # writes extension/dist
 pnpm test
 ```
 
-Load it in Chromium at `chrome://extensions`: turn on Developer mode, choose "Load unpacked", and pick `extension/dist`. After a rebuild, press the extension's reload button there.
+Load it in Chromium at `chrome://extensions`: turn on Developer mode, choose "Load unpacked", and pick `extension/dist`. After a rebuild, press the extension's reload button there. The first video or search shows "Pair this browser": press Pair and approve the code on the settings page.
 
 ## Layout
 
