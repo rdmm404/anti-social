@@ -62,15 +62,19 @@ browser() {
   [ "${1:-}" = --signed-in ] && ext=extension-signed-in
   ab close >/dev/null 2>&1 || true
   sleep 2 # The old browser has to be gone, or the next command reuses it without the extension.
-  park
-  ab --executable-path "$CHROMIUM" --args "--class=$WM_CLASS" --extension "$dir/$ext" open "$YT/" >/dev/null
+  # The driver shows a window whenever an extension is loaded, so headless is asked for by flag.
+  local args="--class=$WM_CLASS"
+  if [ -n "${VERIFY_HEADED:-}" ]; then park; else args="--headless=new,$args"; fi
+  ab --executable-path "$CHROMIUM" --args "$args" --extension "$dir/$ext" open "$YT/" >/dev/null
   loaded || die "the browser started without the extension; run: verify browser"
   echo "$ext" >"$dir/loaded"
   echo "browser: $("$CHROMIUM" --version), $ext loaded, session $AGENT_BROWSER_SESSION"
 }
 
-# A browser with an extension has a window. On Hyprland it opens on workspace 5 without taking
-# focus, out of the owner's way. The rule lasts until Hyprland reloads its config, so it's set each time.
+# With VERIFY_HEADED=1 the browser has a window, for the owner to look at. On Hyprland it opens on
+# workspace 5 and never takes focus. A page on a workspace nobody is looking at gets no animation
+# frames, so it stalls until the owner switches to it. The rule lasts until Hyprland reloads its
+# config, so it's set each time.
 WM_CLASS=anti-social-verify
 park() {
   command -v hyprctl >/dev/null || return 0

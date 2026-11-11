@@ -47,7 +47,7 @@ A proof has a screenshot of the result and the fact that backs it: a `$V page` l
 
 ## Limits
 
-- The browser has a window (an extension needs one). On Hyprland `verify browser` sends it to workspace 5 without taking focus (`VERIFY_WORKSPACE` picks another). Launch any other test browser with `--class=anti-social-verify` so the same rule catches it.
+- The browser is headless, with no window. `VERIFY_HEADED=1 verify browser` gives it one for the owner to look at: on Hyprland it opens on workspace 5 and never takes focus (`VERIFY_WORKSPACE` picks another). A page on a workspace nobody is looking at gets no animation frames and stalls, so don't drive a headed browser there. Launch any other headed test browser with `--class=anti-social-verify` so the same rule catches it.
 - Headless Chromium blocks autoplay, so a video starts paused. Start it with `$V ab click '#movie_player video'`.
 - YouTube stops serving this browser a video after about 40 seconds of it: it buffers 60 seconds, then shows "Something went wrong", with or without the extension. The cause is the debugger this harness drives the browser through: a fresh profile started by hand, with no debugging port, plays for minutes (2026-11-10). Keep each recipe within the first 30 seconds of a video, use another video for the next one, and leave longer playback to the owner's own browser.
 - About one time in four, a watch page never starts in this browser with the extension loaded: only our bar and a bare player show, and `ytd-page-manager` is missing. The owner hasn't seen it in an everyday browser, and the cause isn't known (2026-11-11). Run `verify browser` again and reopen the page.
