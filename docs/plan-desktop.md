@@ -33,6 +33,27 @@ The owner made these calls; build to them.
 
 - Since the extension runs inside the user's YouTube session, it could use their YouTube history and playlists instead of tracking our own. Phone and TV extract anonymously and can't see those, so the library would differ between devices. Not decided; slice 3 builds on our server unless the owner says otherwise.
 - YouTube plays ads on its own `<video>` element before and during a video. For now ad time isn't counted against the budget and ads aren't stopped. Not decided.
+- Drawing our own search, channel and playlist pages instead of restyling YouTube's. See below. Not decided.
+
+## Considered: our own list pages
+
+Raised on 2026-11-10, from a project that brings back Reddit's old frontend: it serves its own UI and uses Reddit only as a data source, through a userscript that makes the API calls. Only the guide was read, not the code.
+
+The same idea here: on search, channel and playlist pages, fetch the data from YouTube's internal API (`/youtubei/v1/search` and `/browse`, same-origin from the content script, no account needed) and draw our own lists, as `home.ts` already does for home. The watch page stays YouTube's, since the player and comments can't sensibly be replaced. Nothing from that project's setup is needed: the background worker and `inpage.ts` already do what its userscript and local server do.
+
+What it buys:
+
+- **Blocked by default.** A shelf or feed YouTube adds never appears, because only what we asked for is drawn.
+- **Fewer selectors.** Titles and thumbnails come from data, so most of `hide.css`, `recolour.ts` and the title cleaning go away on those pages.
+- **The same look as the phone.**
+
+What it costs:
+
+- **Most of slice 1 rewritten** for those three pages.
+- **A different fragility.** The internal API is undocumented and its response shapes change too. Untested here: nothing was fetched from it.
+- **Lost features.** Search filters, channel tabs and anything else wanted from those pages has to be rebuilt.
+
+Leaning: not now. If selectors start breaking regularly, convert the search page first: it has the most to hide and the simplest data.
 
 ## Slices
 
