@@ -47,6 +47,7 @@ A proof has a screenshot of the result and the fact that backs it: a `$V page` l
 
 ## Limits
 
+- The browser has a window (an extension needs one). On Hyprland `verify browser` sends it to workspace 5 without taking focus (`VERIFY_WORKSPACE` picks another). Launch any other test browser with `--class=anti-social-verify` so the same rule catches it.
 - Headless Chromium blocks autoplay, so a video starts paused. Start it with `$V ab click '#movie_player video'`.
 - YouTube stops serving this browser a video after about 40 seconds of it: it buffers 60 seconds, then shows "Something went wrong", with or without the extension. The cause is the debugger this harness drives the browser through: a fresh profile started by hand, with no debugging port, plays for minutes (2026-11-10). Keep each recipe within the first 30 seconds of a video, use another video for the next one, and leave longer playback to the owner's own browser.
 - YouTube may play an ad first. The extension neither counts nor stops ads; wait until `#movie_player` loses the class `ad-showing`.

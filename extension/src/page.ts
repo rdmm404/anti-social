@@ -46,17 +46,22 @@ const ICON =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#181825"/><rect x="7" y="13" width="18" height="6" fill="#bd93f9"/></svg>',
   );
 
-/** Our icon on the tab, in place of YouTube's. Safe to call again and again. */
+/**
+ * Our icon on the tab, in place of YouTube's. YouTube's own <link>s stay and point at ours:
+ * its scripts look them up, and taking them out can stop the page from starting.
+ * Safe to call again and again.
+ */
 export function favicon(): void {
   if (!document.head) return;
-  let ours: HTMLLinkElement | null = null;
-  for (const link of document.head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')) {
-    if (link.id === "as-icon") ours = link;
-    else link.remove();
+  const links = document.head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
+  for (const link of links) {
+    if (link.href === ICON) continue;
+    link.type = "image/svg+xml";
+    link.removeAttribute("sizes");
+    link.href = ICON;
   }
-  if (ours) return;
-  ours = document.createElement("link");
-  ours.id = "as-icon";
+  if (links.length) return;
+  const ours = document.createElement("link");
   ours.rel = "icon";
   ours.type = "image/svg+xml";
   ours.href = ICON;
