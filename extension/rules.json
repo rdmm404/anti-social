@@ -51,7 +51,7 @@
       }
     },
     "condition": {
-      "regexFilter": "^https://(?:www\\.)?youtube\\.com/(?:shorts|live|embed)/([\\w-]{11})(?:[/?#].*)?$",
+      "regexFilter": "^https://(?:www\\.)?youtube\\.com/(?:shorts|live|embed)/([^/?#]+)",
       "resourceTypes": [
         "main_frame"
       ]

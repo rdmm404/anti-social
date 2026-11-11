@@ -12,8 +12,6 @@ import { cleanTitle, frameUrl } from "./titles";
  * (#playlist/3), or history and usage (#history).
  */
 
-declare const SERVER: string;
-
 const ID = "as-home";
 const TITLE = "anti-social";
 
@@ -52,8 +50,6 @@ export function home(show: boolean): void {
 }
 
 budget.onUpdate(() => {
-  const usage = document.querySelector(`#${ID} .as-usage`);
-  if (usage) usage.textContent = budget.meterText();
   // Pairing started, got its code, failed or went through: the view shows each.
   const state = JSON.stringify(budget.pairing());
   if (shown !== null && state !== pairState) void load();
@@ -75,19 +71,7 @@ function shell(): HTMLElement {
     const target = searchTarget(input.value);
     if (target) location.assign(target);
   });
-  const main = h(
-    "main",
-    { id: ID },
-    h(
-      "header",
-      {},
-      h("a", { class: "as-brand", href: "/" }, TITLE),
-      h("nav", {}, h("a", { href: "/" }, "Library"), h("a", { href: "/#history" }, "History"), h("a", { href: SERVER, target: "_blank", rel: "noopener" }, "Settings")),
-      h("span", { class: "as-usage" }, budget.meterText()),
-    ),
-    form,
-    h("div", { class: "as-view" }),
-  );
+  const main = h("main", { id: ID }, form, h("div", { class: "as-view" }));
   keepKeys(main);
   queueMicrotask(() => input.focus());
   return main;
@@ -96,13 +80,7 @@ function shell(): HTMLElement {
 async function load(): Promise<void> {
   const mine = ++loads;
   const view = viewOf(location.hash);
-  const root = document.getElementById(ID);
-  if (!root) return;
-  for (const link of root.querySelectorAll<HTMLAnchorElement>("nav a")) {
-    const current = link.target !== "_blank" && viewOf(new URL(link.href).hash).kind === (view.kind === "playlist" ? "library" : view.kind);
-    if (current) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
+  if (!document.getElementById(ID)) return;
   const content = budget.pairing() ? pairPanel() : await (view.kind === "playlist" ? playlistView(view.id) : view.kind === "history" ? historyView() : libraryView());
   if (mine !== loads) return;
   document.querySelector(`#${ID} .as-view`)?.replaceChildren(...content);

@@ -1,7 +1,7 @@
 /* Home: the search box and the library, over YouTube's own page. */
 #as-home {
   position: fixed;
-  inset: 0;
+  inset: var(--as-bar) 0 0 0;
   /* Over the placeholder YouTube draws while its own home loads. */
   z-index: 3000;
   overflow-y: auto;
@@ -18,23 +18,6 @@
 #as-home :focus-visible { outline: 2px solid var(--as-accent); outline-offset: 2px; }
 #as-home .as-muted { color: var(--as-muted); }
 #as-home p { margin: 0; }
-
-#as-home header {
-  display: flex;
-  align-items: baseline;
-  gap: calc(var(--as-u) * 5);
-  padding: calc(var(--as-u) * 3) 0;
-  border-bottom: 1px solid var(--as-line);
-}
-#as-home .as-brand {
-  font-size: var(--as-h3);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
-#as-home nav { display: flex; gap: calc(var(--as-u) * 4); flex: 1; }
-#as-home nav a { color: var(--as-muted); }
-#as-home nav a[aria-current] { color: var(--as-accent); }
-#as-home .as-usage { color: var(--as-muted); white-space: nowrap; }
 
 #as-home form { display: flex; gap: calc(var(--as-u) * 2); }
 #as-home form[role="search"] { margin-top: calc(var(--as-u) * 8); }

@@ -25,16 +25,7 @@ html:root body *:not(video):not(.html5-video-player):not(.html5-video-player *) 
 }
 
 /* No shadows, glow or frosted glass: text sits on flat surfaces. */
-html:root ytd-masthead,
-html:root #masthead-container,
-html:root #frosted-glass {
-  background: var(--as-bg) !important;
-  backdrop-filter: none !important;
-  box-shadow: none !important;
-}
-html:root #masthead-container {
-  border-bottom: 1px solid var(--as-line);
-}
+html:root #frosted-glass { display: none !important; }
 html:root #cinematics,
 html:root #cinematics-container,
 html:root .contribYtLightShapeHost,
@@ -72,4 +63,15 @@ html:root ytd-watch-metadata h1 {
   line-height: 1.3 !important;
   font-weight: 700 !important;
   letter-spacing: -0.03em;
+}
+
+/* The player: the accent where YouTube has its red (progress, the scrubber, the marks on CC and quality). */
+html:root .html5-video-player .ytp-swatch-background-color,
+html:root .html5-video-player .ytp-play-progress,
+html:root .html5-video-player .ytp-subtitles-button::after {
+  background: var(--as-accent) !important;
+}
+html:root .html5-video-player .ytp-settings-button::after {
+  background-color: var(--as-accent) !important;
+  color: var(--as-on-accent) !important;
 }

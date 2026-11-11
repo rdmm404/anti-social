@@ -17,12 +17,9 @@ tp-yt-app-drawer { display: none !important; }
 ytd-app { --ytd-mini-guide-width: 0px !important; --app-drawer-width: 0px !important; }
 ytd-page-manager { margin-left: 0 !important; }
 
-/* Masthead: voice search, the AI companion, create, notifications. */
-#voice-search-button,
-#ai-companion-button,
-ytd-masthead ytd-button-renderer:has(a[href*="/upload"]),
-ytd-notification-topbar-button-renderer,
-#country-code { display: none !important; }
+/* YouTube's bar: its logo, search, Create, notifications and Sign in. Ours is in its place (bar.css). */
+#masthead-container,
+ytd-masthead { display: none !important; }
 
 /* Recommendations beside and below a video. The playlist panel and live chat stay. */
 ytd-watch-next-secondary-results-renderer,

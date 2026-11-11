@@ -38,3 +38,27 @@ export function cleanTitles(): void {
 export function autoplayOff(): void {
   document.querySelector<HTMLElement>('.ytp-autonav-toggle-button[aria-checked="true"]')?.click();
 }
+
+/** Our mark, as on the phone and TV apps: the accent bar on the background. */
+const ICON =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#181825"/><rect x="7" y="13" width="18" height="6" fill="#bd93f9"/></svg>',
+  );
+
+/** Our icon on the tab, in place of YouTube's. Safe to call again and again. */
+export function favicon(): void {
+  if (!document.head) return;
+  let ours: HTMLLinkElement | null = null;
+  for (const link of document.head.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')) {
+    if (link.id === "as-icon") ours = link;
+    else link.remove();
+  }
+  if (ours) return;
+  ours = document.createElement("link");
+  ours.id = "as-icon";
+  ours.rel = "icon";
+  ours.type = "image/svg+xml";
+  ours.href = ICON;
+  document.head.append(ours);
+}

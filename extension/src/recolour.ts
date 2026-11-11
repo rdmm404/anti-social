@@ -35,6 +35,8 @@ const SWAPS: Record<string, string> = {
 
 const STYLE_ID = "as-recolour";
 const swapped = new Map<string, string>();
+/** Variables that held a translucent white, with what they held. */
+const washes = new Map<string, string>();
 let sheetsSeen = -1;
 
 /** Cheap to call often: it only looks again when a stylesheet has arrived. */
@@ -49,9 +51,11 @@ export function recolour(): void {
   let found = false;
   for (const name of computed) {
     if (!name.startsWith("--") || name.startsWith("--as-") || swapped.has(name)) continue;
-    const ours = SWAPS[computed.getPropertyValue(name).replace(/\s+/g, "").toLowerCase()];
+    const theirs = computed.getPropertyValue(name).replace(/\s+/g, "").toLowerCase();
+    const ours = SWAPS[theirs];
     if (!ours) continue;
     swapped.set(name, ours);
+    if (theirs.startsWith("rgba(255,255,255")) washes.set(name, theirs);
     found = true;
   }
   if (!found) return;
@@ -62,5 +66,7 @@ export function recolour(): void {
     style.id = STYLE_ID;
     document.documentElement.append(style);
   }
-  style.textContent = `html:root{${[...swapped].map(([name, value]) => `${name}:${value} !important`).join(";")}}`;
+  const rule = (map: Map<string, string>) => [...map].map(([name, value]) => `${name}:${value} !important`).join(";");
+  // The player draws its washes over the video and over its own icons, so there they stay see-through.
+  style.textContent = `html:root{${rule(swapped)}}html:root .html5-video-player{${rule(washes)}}`;
 }

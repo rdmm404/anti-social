@@ -48,7 +48,7 @@ A proof has a screenshot of the result and the fact that backs it: a `$V page` l
 ## Limits
 
 - Headless Chromium blocks autoplay, so a video starts paused. Start it with `$V ab click '#movie_player video'`.
-- YouTube stops serving this browser a video after about 40 seconds of it ("Something went wrong"). Keep each recipe within the first 30 seconds of a video, and use another video for the next one.
+- YouTube stops serving this browser a video after about 40 seconds of it: it buffers 60 seconds, then shows "Something went wrong", with or without the extension. The same build plays for minutes in the owner's everyday Chromium (2026-11-10). Keep each recipe within the first 30 seconds of a video, use another video for the next one, and leave longer playback to the owner's own browser.
 - YouTube may play an ad first. The extension neither counts nor stops ads; wait until `#movie_player` loses the class `ad-showing`.
 - The browser is signed out, in Canada, on YouTube's dark theme. A signed-in page has more on it (notifications, the user's feed), which this harness doesn't see.
 - YouTube serves different page experiments to different visitors. A selector that matches in one run can miss in the next; that's a finding, not noise.

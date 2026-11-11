@@ -1,6 +1,6 @@
 # Session gate
 
-With no session open, search, video, channel and playlist pages sit blurred behind a dialog: "How many videos?" and a 1-3 picker. Picking a number opens a session and the page comes back. Home, the search box, is never gated. Once the session's videos are used, or between sessions, the gate says when the next one opens; out of time, it says when the day resets. The masthead shows what's left: `2h left`, or `2 videos · 2h` during a session.
+With no session open, search, video, channel and playlist pages sit blurred behind a dialog: "How many videos?" and a 1-3 picker. Picking a number opens a session and the page comes back. Home, the search box, is never gated. Once the session's videos are used, or between sessions, the gate says when the next one opens; out of time, it says when the day resets. Our bar shows what's left: `2h left`, or `2 videos · 2h` during a session.
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ Preconditions:
 - `$V browser --signed-in`. Doctor is ready.
 
 - **Gate shown.** `$V open '/results?search_query=veritasium'`, `$V wait-for '#as-gate button'`. `$V js 'document.querySelector("#as-gate").innerText'` reads `How many videos?`, `2h left today` (the default 120 minutes) and `1`, `2`, `3`. `$V js 'document.documentElement.hasAttribute("data-as-gated")'` is `true`. `$V shot gate`.
-- **Home open.** `$V open /`. `$V visible '#as-gate'` is `0`, and `$V js 'document.querySelector("#as-meter").textContent'` is `"2h left"` once a page with a masthead has loaded (home has none).
+- **Home open.** `$V open /`. `$V visible '#as-gate'` is `0`, and `$V js 'document.querySelector("#as-meter").textContent'` is `"2h left"`.
 - **Open a session.** Back on the search page, `$V ab find role button click --name 2`. `$V visible '#as-gate'` becomes `0`, and `$V js 'document.querySelector("#as-meter").textContent'` is `"2 videos · 2h"`. `$V shot session-open`.
 - **Session row.** `$V evidence session "select day, videos, started_at from sessions"`. One row with `videos = 2`.
 

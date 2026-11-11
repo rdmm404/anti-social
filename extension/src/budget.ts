@@ -4,7 +4,7 @@ import type { Page } from "./routes";
 
 /**
  * Where the account stands, kept fresh from the server, and the two things drawn from it: the
- * meter in the masthead and the session gate. With no session open, the gate covers every page
+ * meter in our bar and the session gate. With no session open, the gate covers every page
  * but home. Anything that stops us knowing the budget (unpaired, server down, a watch page with
  * no video to measure) gates too: no budget, no watching.
  */
@@ -193,12 +193,8 @@ export function draw(): void {
   const up = gated();
   document.documentElement.toggleAttribute("data-as-gated", up);
 
-  let meter = document.getElementById(METER);
-  const end = document.querySelector("ytd-masthead #end");
-  if (end && meter?.parentElement !== end) {
-    meter ??= Object.assign(document.createElement("div"), { id: METER });
-    end.prepend(meter);
-  }
+  // The meter is in our bar (bar.ts).
+  const meter = document.getElementById(METER);
   const text = meterText();
   if (meter && meter.textContent !== text) meter.textContent = text;
 

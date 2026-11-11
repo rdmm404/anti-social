@@ -1,8 +1,9 @@
+import { bar } from "./bar";
 import * as budget from "./budget";
 import { controls } from "./controls";
 import { home } from "./home";
-import { rewritten, route } from "./routes";
-import { autoplayOff, cleanTitles } from "./page";
+import { rewritten, route, type Page } from "./routes";
+import { autoplayOff, cleanTitles, favicon } from "./page";
 import { startPlayer } from "./player";
 import { recolour } from "./recolour";
 
@@ -17,6 +18,8 @@ function enforce(): void {
     return;
   }
   root.dataset.asPage = to.page;
+  favicon();
+  bar(to.page);
   home(to.page === "home");
   budget.setPage(to.page);
   controls();
@@ -61,11 +64,13 @@ new MutationObserver(() => {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
+    bar((root.dataset.asPage ?? "other") as Page);
     home(root.dataset.asPage === "home");
     recolour();
     budget.draw();
     controls();
     cleanTitles();
+    favicon();
     autoplayOff();
   });
 }).observe(root, { childList: true, subtree: true, characterData: true });
