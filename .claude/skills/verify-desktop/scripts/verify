@@ -74,7 +74,7 @@ browser() {
 WM_CLASS=anti-social-verify
 park() {
   command -v hyprctl >/dev/null || return 0
-  hyprctl eval "o.window(\"^$WM_CLASS\$\", { workspace = \"${VERIFY_WORKSPACE:-5} silent\" })" >/dev/null 2>&1 || true
+  hyprctl eval "o.window(\"^$WM_CLASS\$\", { workspace = \"${VERIFY_WORKSPACE:-5} silent\", no_initial_focus = true, focus_on_activate = false, suppress_event = \"activate activatefocus\" })" >/dev/null 2>&1 || true
 }
 
 # The content script marks <html> on every youtube.com page it runs on.
