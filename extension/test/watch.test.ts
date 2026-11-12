@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Checkin, CheckinReply, Result, Status } from "../src/messages";
-import { Watch, WatchedStretches } from "../src/watch";
+import { holdOf, Watch, WatchedStretches } from "../src/watch";
 
 test("steps forward are watching; seeks, pauses and stalls aren't", () => {
   const s = new WatchedStretches();
@@ -131,4 +131,29 @@ test("an unpaired browser stops at once", async () => {
   h.advance(15_000);
   expect((await h.watch.checkIn()).kind).toBe("unpaired");
   expect(h.watch.mayPlay()).toBe(false);
+});
+
+test("asking again makes the next check-in due at once", async () => {
+  const h = harness(allowed);
+  await h.watch.checkIn();
+  expect(h.watch.due()).toBe(false);
+  h.watch.askAgain();
+  expect(h.watch.due()).toBe(true);
+});
+
+test("a watch page goes by its video's check-ins, not the session", () => {
+  // The last video of a session, or one that took a slot earlier today: allowed, so no gate.
+  expect(holdOf("allowed", "gap")).toBe(null);
+  expect(holdOf("allowed", "choose")).toBe(null);
+  // With a session open nothing is asked until the video plays.
+  expect(holdOf("unknown", "open")).toBe(null);
+  // With none, the server is asked whether this video may play anyway.
+  expect(holdOf("unknown", "gap")).toBe("checking");
+  expect(holdOf("unknown", "choose")).toBe("checking");
+  expect(holdOf("unknown", "no_time")).toBe("checking");
+  expect(holdOf("unknown", undefined)).toBe(null);
+  expect(holdOf("refused", "gap")).toBe("refused");
+  expect(holdOf("refused", "no_time")).toBe("refused");
+  // Refused, then a session opened from the gate: ask again.
+  expect(holdOf("refused", "open")).toBe("checking");
 });

@@ -1,4 +1,4 @@
-import type { Checkin, CheckinReply, Result, Status, Stretch } from "./messages";
+import type { Checkin, CheckinReply, Result, SessionState, Status, Stretch } from "./messages";
 
 /**
  * The stretches of a video that played since they were last taken, merged. Positions come from
@@ -68,6 +68,20 @@ export type Verdict =
 export type Details = { id: string; title: string; channel: string };
 
 /**
+ * What a watch page shows over its video. A video goes by its own check-ins, not the session:
+ * the last video of a session plays to its end, and one that took a slot earlier today resumes.
+ * So with no session open the server is asked first ("checking"), and only its refusal gates.
+ */
+export type Hold = "checking" | "refused" | null;
+
+export function holdOf(verdict: Verdict["kind"], state: SessionState | undefined): Hold {
+  // Refused, and a session has opened since: the answer is out of date.
+  if (verdict === "refused") return state === "open" ? "checking" : "refused";
+  if (verdict === "unknown" && state && state !== "open") return "checking";
+  return null;
+}
+
+/**
  * Check-ins for one video (ADR 0001). Before it plays, and about every 15 seconds while it
  * does, the client reports what it watched; the server charges it and answers with an expiry.
  * Playback stops when the server refuses, or when the expiry passes without an answer.
@@ -99,6 +113,11 @@ export class Watch {
   /** Whether it's time to check in again. Never while one is still waiting for its answer. */
   due(): boolean {
     return !this.inFlight && (this.lastAnswer === null || this.now() - this.lastAnswer >= this.everyMillis);
+  }
+
+  /** Something changed that the last answer didn't know about, so the next check-in is due now. */
+  askAgain(): void {
+    this.lastAnswer = null;
   }
 
   /**

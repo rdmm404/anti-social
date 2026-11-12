@@ -63,7 +63,8 @@ browser() {
   ab close >/dev/null 2>&1 || true
   sleep 2 # The old browser has to be gone, or the next command reuses it without the extension.
   # The driver shows a window whenever an extension is loaded, so headless is asked for by flag.
-  local args="--class=$WM_CLASS"
+  # Muted: a headless browser still plays through the owner's speakers.
+  local args="--class=$WM_CLASS,--mute-audio"
   if [ -n "${VERIFY_HEADED:-}" ]; then park; else args="--headless=new,$args"; fi
   ab --executable-path "$CHROMIUM" --args "$args" --extension "$dir/$ext" open "$YT/" >/dev/null
   loaded || die "the browser started without the extension; run: verify browser"

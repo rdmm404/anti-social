@@ -1,11 +1,13 @@
 import { minutesText, timeOfDay, videosText } from "./format";
 import { ask, type Failure, type Result, type Status } from "./messages";
 import type { Page } from "./routes";
+import type { Hold } from "./watch";
 
 /**
  * Where the account stands, kept fresh from the server, and the two things drawn from it: the
- * meter in our bar and the session gate. With no session open, the gate covers every page
- * but home. Anything that stops us knowing the budget (unpaired, server down, a watch page with
+ * meter in our bar and the session gate. With no session open, the gate covers search, channel
+ * and playlist pages. A watch page goes by its video's check-ins instead (player.ts), as on
+ * the phone. Anything that stops us knowing the budget (unpaired, server down, a watch page with
  * no video to measure) gates too: no budget, no watching.
  */
 
@@ -22,6 +24,7 @@ const GATED_PAGES: Page[] = ["search", "watch", "channel", "playlist"];
 let view: View = { kind: "loading" };
 let page: Page = "other";
 let broken = false;
+let hold: Hold = null;
 let error = "";
 let busy = false;
 let wake: number | undefined;
@@ -30,7 +33,8 @@ const listeners: (() => void)[] = [];
 /** Whether the gate is up. Nothing plays behind it. */
 export function gated(): boolean {
   if (!GATED_PAGES.includes(page)) return false;
-  return broken || view.kind !== "status" || view.status.state !== "open";
+  if (broken || view.kind !== "status") return true;
+  return page === "watch" ? hold !== null : view.status.state !== "open";
 }
 
 const watchers: (() => void)[] = [];
@@ -64,6 +68,13 @@ export function setPage(to: Page): void {
 export function setBroken(to: boolean): void {
   if (broken === to) return;
   broken = to;
+  draw();
+}
+
+/** What the watch page's video is held for, from its check-ins. */
+export function setHold(to: Hold): void {
+  if (hold === to) return;
+  hold = to;
   draw();
 }
 
@@ -160,6 +171,7 @@ function panel(): Panel {
   if (broken) {
     return { title: "Can't find the video", lines: ["YouTube may have changed its page. anti-social can't measure this video, so it won't play it."] };
   }
+  if (page === "watch" && hold === "checking") return { title: "Checking in…" };
   switch (status.state) {
     case "choose":
       return {

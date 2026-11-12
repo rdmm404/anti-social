@@ -79,7 +79,7 @@ Done when the extension pairs through the settings page, starts a session, plays
 Left over, for the owner to look at:
 
 - One tab at a time, the unreachable-server gate and the no-video gate are built but unproven.
-- "A video that already took up a slot today shows no gate" (`docs/plan-hosted.md`) isn't built: the gate goes by the session state alone, as on the TV.
+- ~~"A video that already took up a slot today shows no gate"~~ Built on 2026-11-11. A watch page's gate goes by its video's check-ins, as on the phone: the last video of a session plays to its end, and one kept earlier today resumes. With no session open it shows "Checking in…" until the server answers. Before this, a 1-video session's gate paused its video at 30 seconds (seen by the owner on the real server, session 11 of 2026-11-11).
 - **Possible bug, seen by the owner on the real server on 2026-11-10, not investigated.** Hopping between videos used up a session early, and going back to videos watched earlier didn't work. The rows: a session opened for 2 videos held three (`bBsNFZ1-HUs` for 2 seconds, `9eWJISlh0fw` for about 34 minutes, `OBJZw3bF0dg` for under 2 minutes, then "Session over"), and videos from two earlier sessions got new check-ins during it. To find out: whether a few seconds in a video should take a slot, why a third video got into a 2-video session, and what should happen on returning to an earlier video. The session rows were deleted afterwards so the owner could retest.
 - Ad time isn't counted and ads aren't stopped. See Open.
 

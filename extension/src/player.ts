@@ -1,10 +1,11 @@
 import * as budget from "./budget";
-import { ask, type Pause } from "./messages";
-import { Watch, type Details } from "./watch";
+import { ask, type Pause, type SessionState } from "./messages";
+import { holdOf, Watch, type Details } from "./watch";
 
 /**
  * Check-ins on YouTube's own player. Twice a second it looks at the video element: what played
  * goes into the watch's stretches, and the video only keeps playing while a check-in covers it.
+ * The gate over a watch page goes by those check-ins too (holdOf in watch.ts).
  */
 
 type Current = {
@@ -14,6 +15,8 @@ type Current = {
   /** We paused it, and will start it again once the server allows. */
   held: boolean;
   wasPlaying: boolean;
+  /** The session state when last looked at. */
+  state?: SessionState;
 };
 
 /** How long a watch page may go without a video element before it counts as broken. */
@@ -67,7 +70,7 @@ function tick(): void {
     finish(current);
     current = null;
   }
-  if (!id) return;
+  if (!id) return budget.setHold(null);
   const now = (current ??= {
     id,
     watch: new Watch((checkin) => ask({ type: "checkin", checkin }), () => details(id)),
@@ -75,6 +78,16 @@ function tick(): void {
     held: false,
     wasPlaying: false,
   });
+
+  const state = budget.status()?.state;
+  // A session opened from the gate: ask again at once, and carry on from the same spot.
+  if (state === "open" && now.state !== "open" && now.watch.verdict.kind === "refused") now.watch.askAgain();
+  now.state = state;
+  const hold = holdOf(now.watch.verdict.kind, state);
+  budget.setHold(hold);
+  const waitingForTitle = details(id).title === id && performance.now() - now.since < DETAILS_MS;
+  // Asking records a play of a video that has its slot, so a tab nobody is looking at doesn't.
+  if (hold === "checking" && !document.hidden && now.watch.due() && !waitingForTitle) void checkIn(now);
 
   const video = videoElement();
   if (!video) {
@@ -105,15 +118,19 @@ function tick(): void {
   now.wasPlaying = allowed && playing;
 
   if (budget.gated() || !now.watch.due()) return;
-  const waitingForTitle = details(id).title === id && performance.now() - now.since < DETAILS_MS;
   if ((now.held || playing || !now.watch.stretches.isEmpty) && !waitingForTitle) void checkIn(now);
 }
+
+/** The page changed: the gate follows the new page's video before anything is drawn. */
+export const pageChanged = tick;
 
 export function startPlayer(): void {
   setInterval(tick, 500);
   // Don't let a frame play before the check: look the moment anything starts.
   document.addEventListener("play", tick, true);
   budget.onChange(tick);
+  budget.onUpdate(tick);
+  document.addEventListener("visibilitychange", tick);
   window.addEventListener("pagehide", () => {
     if (current) finish(current);
   });

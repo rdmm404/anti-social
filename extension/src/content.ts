@@ -4,7 +4,7 @@ import { controls } from "./controls";
 import { home } from "./home";
 import { rewritten, route, type Page } from "./routes";
 import { autoplayOff, cleanTitles, favicon } from "./page";
-import { startPlayer } from "./player";
+import { pageChanged, startPlayer } from "./player";
 import { recolour } from "./recolour";
 
 const root = document.documentElement;
@@ -22,6 +22,7 @@ function enforce(): void {
   bar(to.page);
   home(to.page === "home");
   budget.setPage(to.page);
+  pageChanged();
   controls();
   if (to.page !== "watch") for (const video of document.querySelectorAll("video")) video.pause();
 }
