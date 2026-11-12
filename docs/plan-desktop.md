@@ -32,7 +32,7 @@ The owner made these calls; build to them.
 ## Open
 
 - Since the extension runs inside the user's YouTube session, it could use their YouTube history and playlists instead of tracking our own. Phone and TV extract anonymously and can't see those, so the library would differ between devices. Not decided; slice 3 builds on our server unless the owner says otherwise.
-- YouTube plays ads on its own `<video>` element before and during a video. For now ad time isn't counted against the budget and ads aren't stopped. Not decided.
+- ~~Ads~~ Decided 2026-11-11: ad time doesn't count against the budget, and ads aren't stopped.
 - Drawing our own search, channel and playlist pages instead of restyling YouTube's. See below. Not decided.
 
 ## Considered: our own list pages
@@ -80,8 +80,8 @@ Left over, for the owner to look at:
 
 - One tab at a time, the unreachable-server gate and the no-video gate are built but unproven.
 - ~~"A video that already took up a slot today shows no gate"~~ Built on 2026-11-11. A watch page's gate goes by its video's check-ins, as on the phone: the last video of a session plays to its end, and one kept earlier today resumes. With no session open it shows "Checking in…" until the server answers. Before this, a 1-video session's gate paused its video at 30 seconds (seen by the owner on the real server, session 11 of 2026-11-11).
-- **Possible bug, seen by the owner on the real server on 2026-11-10, not investigated.** Hopping between videos used up a session early, and going back to videos watched earlier didn't work. The rows: a session opened for 2 videos held three (`bBsNFZ1-HUs` for 2 seconds, `9eWJISlh0fw` for about 34 minutes, `OBJZw3bF0dg` for under 2 minutes, then "Session over"), and videos from two earlier sessions got new check-ins during it. To find out: whether a few seconds in a video should take a slot, why a third video got into a 2-video session, and what should happen on returning to an earlier video. The session rows were deleted afterwards so the owner could retest.
-- Ad time isn't counted and ads aren't stopped. See Open.
+- **Explained on 2026-11-11, closed by the owner.** The 2-second video was a free sample, so three videos in a 2-video session follow the rules; returning to earlier videos was blocked by the watch-page gate, fixed the same day. The original report: **seen by the owner on the real server on 2026-11-10.** Hopping between videos used up a session early, and going back to videos watched earlier didn't work. The rows: a session opened for 2 videos held three (`bBsNFZ1-HUs` for 2 seconds, `9eWJISlh0fw` for about 34 minutes, `OBJZw3bF0dg` for under 2 minutes, then "Session over"), and videos from two earlier sessions got new check-ins during it. To find out: whether a few seconds in a video should take a slot, why a third video got into a 2-video session, and what should happen on returning to an earlier video. The session rows were deleted afterwards so the owner could retest.
+- Ad time isn't counted and ads aren't stopped, as decided (see Open).
 
 ### 3. The library: subscriptions, playlists, history and usage (built)
 
@@ -89,7 +89,7 @@ Left over, for the owner to look at:
 - Subscribe on channel pages and Save on watch pages are ours (`src/controls.ts`). YouTube's own Subscribe, Save, Download, Watch later and "..." menus are hidden.
 - The channel's `UC…` ID and the video's length aren't in the DOM. `src/inpage.ts` runs in the page's world and passes them on from YouTube's own page data.
 
-Done when a channel subscribed to in the extension shows up on the phone, and a video watched on the phone shows in the extension's history. Proven on 2026-11-10 as far as the server (`features/library.md`): the subscription is stored under the ID the phone uses, and a check-in sent as another device showed in history. Not yet looked at on the phone itself.
+Done when a channel subscribed to in the extension shows up on the phone, and a video watched on the phone shows in the extension's history. Proven on 2026-11-10 as far as the server (`features/library.md`), and confirmed by the owner across devices on 2026-11-11.
 
 Left over:
 
@@ -113,7 +113,7 @@ What the policy file held: `ExtensionInstallForcelist` with `<extension id>;<upd
 
 For the setup script to decide:
 
-- Where the `.crx` and `updates.xml` live. The server URL is baked into each build, so one published `.crx` can't serve every self-hoster. The policy file could carry the server URL instead (`3rdparty.extensions.<id>`, read with `chrome.storage.managed`). Not tried.
+- Where the `.crx` and `updates.xml` live. The server URL stays baked into each build, as in the Android apps (the owner, 2026-11-11). Carrying it in the policy file (`3rdparty.extensions.<id>`, read with `chrome.storage.managed`) is untried and not needed for now.
 - The real folder is `/etc/chromium/policies/managed/` (Chrome: `/etc/opt/chrome/policies/managed/`) and needs root. Undoing it is deleting our one file there.
 
 ## Working on it
