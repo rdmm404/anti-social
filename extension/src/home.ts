@@ -1,6 +1,7 @@
 import * as budget from "./budget";
 import { h, keepKeys } from "./dom";
 import { clock, dayText, minutesText, videosText } from "./format";
+import { markFromList } from "./fromlist";
 import * as library from "./library";
 import type { Failure, Result } from "./messages";
 import { searchTarget } from "./routes";
@@ -194,6 +195,16 @@ function videoRow(id: string, title: string, under: string, action?: HTMLElement
   );
 }
 
+/** A list of videos that remembers it was the one a video was opened from (fromlist.ts). */
+function fromThisList(list: number, ul: HTMLElement): HTMLElement {
+  ul.addEventListener("click", (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+    const video = link && new URL(link.href).searchParams.get("v");
+    if (video) markFromList(list, video);
+  });
+  return ul;
+}
+
 async function playlistView(id: number): Promise<Node[]> {
   const list = await library.playlist(id);
   if (!list.ok) return list.kind === "refused" ? [problem(list), h("a", { href: "/" }, "Back to the library")] : failed(list);
@@ -220,15 +231,18 @@ async function playlistView(id: number): Promise<Node[]> {
   return [
     h("div", { class: "as-head" }, h("h2", {}, name), h("span", { class: "as-muted" }, videosText(items.length)), remove),
     items.length
-      ? h(
-          "ul",
-          { class: "as-videos" },
-          ...items.map((item) =>
-            videoRow(
-              item.id,
-              item.title,
-              [item.channel, item.duration ? clock(item.duration) : ""].filter(Boolean).join(" · "),
-              button("Remove", () => void change(() => library.removeFromPlaylist(id, item.id)), true),
+      ? fromThisList(
+          id,
+          h(
+            "ul",
+            { class: "as-videos" },
+            ...items.map((item) =>
+              videoRow(
+                item.id,
+                item.title,
+                [item.channel, item.duration ? clock(item.duration) : ""].filter(Boolean).join(" · "),
+                button("Remove", () => void change(() => library.removeFromPlaylist(id, item.id)), true),
+              ),
             ),
           ),
         )

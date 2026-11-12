@@ -16,6 +16,7 @@ document.addEventListener("yt-navigate-finish", (event) => {
       id: video.videoId,
       title: video.title ?? "",
       channel: video.author ?? "",
+      channel_id: video.channelId ?? "",
       duration: Number(video.lengthSeconds) || null,
     });
   } else delete data.asVideo;

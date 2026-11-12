@@ -7,6 +7,7 @@ On the pages it keeps, the extension takes out what pulls you to the next video:
 - `hide-guide` no guide or mini-guide on any page.
 - `hide-related` a video has no recommendations beside it. Comments are there.
 - `hide-shelves` search results have no Shorts shelf and no "People also watched" shelf.
+- `hide-shorts-chip` search's filter chips have no "Shorts". Only the chip's text says what it is, so `extension/src/page.ts` marks it (`data-as-shorts`); check with `[...document.querySelectorAll("yt-chip-cloud-chip-renderer")].map(c => c.innerText.trim() + (c.getClientRects().length ? "" : " (hidden)"))`. Proven 2026-11-11. It matches English only.
 - `hide-autoplay` autoplay is off.
 - `hide-trailer` a channel page plays nothing by itself.
 

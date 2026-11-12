@@ -34,6 +34,13 @@ export function cleanTitles(): void {
   }
 }
 
+/** Mark the "Shorts" filter chip on search for hide.css. Nothing but its text tells it apart. */
+export function shortsChips(): void {
+  for (const chip of document.querySelectorAll<HTMLElement>("yt-chip-cloud-chip-renderer:not([data-as-shorts])")) {
+    if (chip.textContent?.trim() === "Shorts") chip.dataset.asShorts = "";
+  }
+}
+
 /** Turn off "autoplay next video" whenever YouTube has it on. The switch itself is hidden. */
 export function autoplayOff(): void {
   document.querySelector<HTMLElement>('.ytp-autonav-toggle-button[aria-checked="true"]')?.click();

@@ -46,7 +46,8 @@ ytd-reel-shelf-renderer,
 ytd-rich-shelf-renderer[is-shorts],
 ytd-rich-section-renderer:has(a[href^="/shorts/"]),
 grid-shelf-view-model:has(a[href^="/shorts/"]),
-yt-chip-cloud-chip-renderer:has([title="Shorts"]) { display: none !important; }
+/* The "Shorts" filter on search. Only its text says what it is, so page.ts marks it. */
+yt-chip-cloud-chip-renderer[data-as-shorts] { display: none !important; }
 
 /* Search: ads, and shelves of other things to watch ("People also watched", "For you"). */
 ytd-search-pyv-renderer,

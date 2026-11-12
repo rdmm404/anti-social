@@ -3,7 +3,7 @@ import * as budget from "./budget";
 import { controls } from "./controls";
 import { home } from "./home";
 import { rewritten, route, type Page } from "./routes";
-import { autoplayOff, cleanTitles, favicon } from "./page";
+import { autoplayOff, cleanTitles, favicon, shortsChips } from "./page";
 import { pageChanged, startPlayer } from "./player";
 import { recolour } from "./recolour";
 
@@ -71,6 +71,7 @@ new MutationObserver(() => {
     budget.draw();
     controls();
     cleanTitles();
+    shortsChips();
     favicon();
     autoplayOff();
   });
@@ -78,3 +79,5 @@ new MutationObserver(() => {
 
 // inpage.ts says which channel or video the page shows by writing it on <html>.
 new MutationObserver(controls).observe(root, { attributes: true, attributeFilter: ["data-as-channel", "data-as-video"] });
+// The end of a video changes no element, so it's listened for: the next one is offered then.
+for (const type of ["ended", "play"]) document.addEventListener(type, controls, true);

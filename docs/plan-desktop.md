@@ -86,17 +86,15 @@ Left over, for the owner to look at:
 ### 3. The library: subscriptions, playlists, history and usage (built)
 
 - Home shows subscriptions and playlists from our server under the search box. `/#playlist/<id>` is one playlist, with remove and delete. `/#history` is the last seven days' usage and what was watched, on any device.
-- Subscribe on channel pages and Save on watch pages are ours (`src/controls.ts`). YouTube's own Subscribe, Save, Download, Watch later and "..." menus are hidden.
+- Subscribe on channel and watch pages and Save on watch pages are ours (`src/controls.ts`). Save marks the playlists that already hold the video. A video opened from one of our playlists offers the next one, as the phone does. YouTube's own Subscribe, Save, Download, Watch later and "..." menus are hidden.
 - The channel's `UC…` ID and the video's length aren't in the DOM. `src/inpage.ts` runs in the page's world and passes them on from YouTube's own page data.
 
 Done when a channel subscribed to in the extension shows up on the phone, and a video watched on the phone shows in the extension's history. Proven on 2026-11-10 as far as the server (`features/library.md`), and confirmed by the owner across devices on 2026-11-11.
 
 Left over:
 
-- "Next" at the end of a video opened from one of our playlists, as the phone has.
-- Importing a YouTube playlist from its page.
-- Subscribe on the watch page. For now it's on the channel page only.
-- The Save dialog doesn't show which playlists already hold the video.
+- ~~"Next" at the end of a playlist video, Subscribe on the watch page, Save marking playlists~~ Built 2026-11-11.
+- **Importing a YouTube playlist: deferred by the owner.** They want to rework it, maybe by reading the playlist straight from the YouTube page the extension is on.
 
 ## Policy experiment (for milestone 4)
 
