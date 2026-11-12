@@ -93,7 +93,7 @@ export function fail(failure: Failure): void {
 
 export async function refresh(): Promise<void> {
   if (view.kind === "unpaired" && view.code) return void (await claim());
-  take(await ask({ type: "status" }).catch(() => undefined));
+  take(await ask({ type: "status" }));
 }
 
 function take(result: Result<Status> | undefined): void {

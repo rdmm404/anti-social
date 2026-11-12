@@ -71,6 +71,13 @@ export type Reply<R extends Request> = R extends { type: "status" | "session" }
 /** Sent by the background worker to a tab that should stop playing. */
 export type Pause = { type: "pause" };
 
-export function ask<R extends Request>(request: R): Promise<Reply<R>> {
-  return chrome.runtime.sendMessage(request);
+/** What every call answers once the extension was reloaded under an open tab: this page's script is cut off. */
+export const RELOADED: Failure = { ok: false, kind: "unreachable", message: "The extension was reloaded. Reload this page." };
+
+export async function ask<R extends Request>(request: R): Promise<Reply<R>> {
+  try {
+    return await chrome.runtime.sendMessage(request);
+  } catch {
+    return RELOADED as Reply<R>;
+  }
 }
