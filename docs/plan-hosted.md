@@ -56,7 +56,7 @@ Done when the extension works in a desktop Chromium browser, including the budge
 - An in-app updater in shared code for phone and TV: check GitHub Releases, offer to install.
 - SponsorBlock skips in `core` for phone and TV, with the categories set on the settings page (ADR 0002).
 - SponsorBlock skips in the extension, on YouTube's own `<video>` element, with the same categories.
-- The optional setup script from ADR 0003: browser policies that force-install the extension and turn off incognito and guest windows.
+- The optional setup from ADR 0003: an installer per OS whose browser policies force-install the extension from an unlisted Web Store listing, pass it the server URL, and turn off incognito and guest windows. See Distribution in `docs/plan-desktop.md`.
 
 ## 5. Validation and hardening
 
@@ -76,7 +76,7 @@ Done when the extension works in a desktop Chromium browser, including the budge
 - Account creation and recovery from ADR 0004 (devices and pairing came in milestone 1), then mark it accepted or revise it.
 - Decide how long the server keeps readable watch history. ADR 0004 says it never holds one, but since milestone 1 it keeps titles per day for the History tab.
 - Move my own data into a real account.
-- Self-hosting docs, the SponsorBlock credit, and whether the extension goes in the Chrome Web Store.
+- Self-hosting docs, the SponsorBlock credit, and whether the extension's Web Store listing goes from unlisted to public.
 
 ## 8. Share it
 

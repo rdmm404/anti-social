@@ -16,7 +16,7 @@ Milestone 3 of `docs/plan-hosted.md`, broken into slices for whoever builds it. 
 The owner made these calls; build to them.
 
 - **A regular extension.** SponsorBlock and the browser-policy setup script are milestone 4. A browser without the extension gets around it, and that's accepted.
-- **Chromium only**, loaded unpacked from `extension/dist`. No Firefox, and no store listing before milestone 7.
+- **Chromium only**, loaded unpacked from `extension/dist`. No Firefox. From milestone 4 it's an unlisted Chrome Web Store listing (see Distribution below); a public listing waits for milestone 7.
 - **Signed in to YouTube or not, it works the same.** The owner isn't. Nothing depends on a YouTube account.
 - **Home is a search box** with subscriptions and playlists under it (slice 3). No feed.
 - **Shorts play as regular videos**: a Shorts link goes to the watch page, as on the phone. Shorts shelves and the swipe feed are hidden. **Comments are shown.**
@@ -109,10 +109,23 @@ What the policy file held: `ExtensionInstallForcelist` with `<extension id>;<upd
 - **`--disable-extensions` on the command line gets around it.** So does `--disable-extensions-except`. No policy closes that. It's as deliberate as opening another browser.
 - Guest windows and adding a profile were accepted by the policy but not tried by hand.
 
-For the setup script to decide:
-
-- Where the `.crx` and `updates.xml` live. The server URL stays baked into each build, as in the Android apps (the owner, 2026-11-11). Carrying it in the policy file (`3rdparty.extensions.<id>`, read with `chrome.storage.managed`) is untried and not needed for now.
 - The real folder is `/etc/chromium/policies/managed/` (Chrome: `/etc/opt/chrome/policies/managed/`) and needs root. Undoing it is deleting our one file there.
+
+## Distribution: an unlisted Web Store listing (for milestone 4)
+
+Decided by the owner on 2026-11-28.
+
+**Why not self-hosted.** The experiment above ran on Linux. On macOS and Windows, Chromium only force-installs an extension from outside the Web Store when the machine is managed: enrolled in MDM on a Mac, domain-joined or in Chrome Browser Cloud Management on Windows. Microsoft documents this for Edge, which shares the Chromium policy code; not yet checked on Chrome or Helium. A personal machine isn't managed, so a self-hosted `.crx` would be ignored there.
+
+**The decision.** Publish the extension to the Chrome Web Store as unlisted: it isn't in search or browsing, but anyone with the link, or a policy naming its ID, can install it. Store extensions force-install on unmanaged machines. It's still reviewed, each update included. The store updates it, so there's no `.crx`, `updates.xml` or signing key to host. Switching to public in milestone 7 is one setting.
+
+**What changes:**
+
+- **One build for everyone.** The server URL can't be baked in anymore. The installer's policy passes it through managed storage (`3rdparty.extensions.<id>`, read with `chrome.storage.managed`), untried so far. Without the installer, the extension needs a small screen to enter the server, and the host permission for it is requested at runtime.
+- **The installer** sets the force-install by store ID, the server URL, and turns off incognito, guest windows and adding profiles. Per OS: a signed `.mobileconfig` on macOS (approved in System Settings, removing it undoes everything), registry policies from an `.msi` or small `.exe` on Windows, the JSON file above on Linux. A desktop app wrapping them (Tauri, say) is optional.
+- **The listing** needs a developer account (a one-time fee), icon, description, screenshots and the privacy disclosures.
+
+To check first: that Helium and Chrome on macOS ignore a self-hosted force-install on an unmanaged Mac and honour a store one.
 
 ## Working on it
 
