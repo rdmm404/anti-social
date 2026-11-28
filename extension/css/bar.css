@@ -1,0 +1,71 @@
+/* Our bar, the same on every page. YouTube's own is hidden (hide.css). */
+:root { --as-bar: 46px; }
+#as-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  /* Over home (home.css) and the gate (gate.css). */
+  z-index: 3001;
+  box-sizing: border-box;
+  height: var(--as-bar);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--as-u) * 5);
+  padding: 0 calc(var(--as-u) * 4);
+  background: var(--as-bg);
+  border-bottom: 1px solid var(--as-line);
+  color: var(--as-fg);
+  font: var(--as-text) / 1.5 var(--as-font);
+}
+/* A video in full screen has the whole screen. */
+html:has(:fullscreen) #as-bar { display: none; }
+
+#as-bar a { color: var(--as-muted); text-decoration: none; white-space: nowrap; }
+#as-bar a:hover { color: var(--as-fg); }
+#as-bar a[aria-current] { color: var(--as-accent); }
+#as-bar :focus-visible { outline: 2px solid var(--as-accent); outline-offset: 2px; }
+#as-bar a.as-brand {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--as-u) * 2);
+  color: var(--as-fg);
+  font-size: var(--as-h3);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+/* The mark, as on the tab and the apps: the accent bar. */
+#as-bar .as-mark { width: 14px; height: 5px; background: var(--as-accent); }
+#as-bar nav { display: flex; gap: calc(var(--as-u) * 4); }
+
+#as-bar form { flex: 1; display: flex; gap: calc(var(--as-u) * 2); max-width: 560px; margin: 0 auto; }
+/* Home has the search box in the middle of the page. */
+html[data-as-page="home"] #as-bar form { visibility: hidden; }
+#as-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--as-u) calc(var(--as-u) * 2);
+  background: var(--as-surface);
+  color: var(--as-fg);
+  border: 1px solid var(--as-line);
+  border-radius: var(--as-r);
+  font: inherit;
+  outline: none;
+}
+#as-bar input::placeholder { color: var(--as-muted); }
+#as-bar input:focus { border-color: var(--as-accent); }
+#as-bar button {
+  padding: var(--as-u) calc(var(--as-u) * 3);
+  background: none;
+  color: var(--as-muted);
+  border: 1px solid var(--as-line);
+  border-radius: var(--as-r);
+  font: inherit;
+  cursor: pointer;
+}
+#as-bar button:hover { color: var(--as-fg); border-color: var(--as-muted); }
+#as-meter { color: var(--as-muted); white-space: nowrap; }
+
+/* YouTube's page starts under our bar, not under its own. */
+html:root ytd-app {
+  --ytd-masthead-height: var(--as-bar) !important;
+  --ytd-toolbar-height: var(--as-bar) !important;
+}

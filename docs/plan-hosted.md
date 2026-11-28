@@ -40,7 +40,12 @@ Done when it's installed on my phone, paired with the server, and does what the 
 
 ## 3. Desktop extension
 
-- The youtube.com extension from ADR 0003 for Chromium, in TypeScript, with its own check-in and SponsorBlock code, using the same token. Running on youtube.com is what blocks it, so there's no separate redirect.
+Broken into slices in `docs/plan-desktop.md`.
+
+- The youtube.com extension from ADR 0003 for Chromium, in TypeScript, with its own check-in code, using the same token. Running on youtube.com is what blocks it, so there's no separate redirect. A regular extension for now: SponsorBlock and the browser policies wait for milestone 4.
+- Slice 1: restyle youtube.com and hide what we don't want, with no server connection.
+- Slice 2: pair with the server the way the phone does, then check-ins, with the budget and sessions enforced.
+- Slice 3: subscriptions, playlists, history and usage from our server, taking over from YouTube's own.
 
 Done when the extension works in a desktop Chromium browser, including the budget and sessions.
 
@@ -50,6 +55,8 @@ Done when the extension works in a desktop Chromium browser, including the budge
 - Fire TV blocking, best effort: find out what Fire OS allows for Amazon's YouTube app (adb disable, uninstall) and whether an accessibility service can catch it and Silk.
 - An in-app updater in shared code for phone and TV: check GitHub Releases, offer to install.
 - SponsorBlock skips in `core` for phone and TV, with the categories set on the settings page (ADR 0002).
+- SponsorBlock skips in the extension, on YouTube's own `<video>` element, with the same categories.
+- The optional setup from ADR 0003: an installer per OS whose browser policies force-install the extension from an unlisted Web Store listing, pass it the server URL, and turn off incognito and guest windows. See Distribution in `docs/plan-desktop.md`.
 
 ## 5. Validation and hardening
 
@@ -69,7 +76,7 @@ Done when the extension works in a desktop Chromium browser, including the budge
 - Account creation and recovery from ADR 0004 (devices and pairing came in milestone 1), then mark it accepted or revise it.
 - Decide how long the server keeps readable watch history. ADR 0004 says it never holds one, but since milestone 1 it keeps titles per day for the History tab.
 - Move my own data into a real account.
-- Self-hosting docs, the SponsorBlock credit, and whether the extension goes in the Chrome Web Store.
+- Self-hosting docs, the SponsorBlock credit, and whether the extension's Web Store listing goes from unlisted to public.
 
 ## 8. Share it
 

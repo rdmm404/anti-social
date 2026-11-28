@@ -1,0 +1,60 @@
+/*
+ * Comments are for reading, as on the phone: who said it, what, and how many liked it.
+ * The ways to take part (comment, reply, vote, report) are out, and each comment takes less room.
+ */
+
+/* The box for writing one, replying, voting down, the "..." menu, and paid-comment chips. */
+ytd-comments ytd-comment-simplebox-renderer,
+ytd-comments #simple-box,
+ytd-comments #reply-dialog,
+ytd-comment-engagement-bar #dislike-button,
+ytd-comment-engagement-bar #reply-button-end,
+ytd-comment-view-model #action-menu,
+/* "Liked by the channel", shown as its picture with a heart. */
+ytd-comment-engagement-bar #creator-heart,
+yt-pdg-comment-chip-renderer { display: none !important; }
+
+/* Likes: a count to read, not a button. */
+html:root ytd-comment-engagement-bar { margin-top: 0 !important; }
+html:root ytd-comment-engagement-bar #toolbar { min-height: 0 !important; height: 20px !important; margin-left: -2px !important; }
+html:root ytd-comment-engagement-bar #like-button { pointer-events: none; margin-left: 0 !important; display: flex; align-items: center; }
+html:root ytd-comment-engagement-bar #like-button button {
+  width: auto !important;
+  height: 20px !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 0 !important;
+  margin-right: var(--as-u) !important;
+  color: var(--as-muted) !important;
+}
+html:root ytd-comment-engagement-bar #like-button .ytIconWrapperHost { width: 14px !important; height: 14px !important; }
+html:root ytd-comment-engagement-bar #vote-count-middle { color: var(--as-muted) !important; margin: 0 !important; }
+
+/* The header loses the room it kept for the comment box. */
+html:root ytd-comments-header-renderer { margin: calc(var(--as-u) * 4) 0 calc(var(--as-u) * 3) !important; }
+html:root ytd-comments-header-renderer #title { margin-bottom: 0 !important; }
+
+/* Less air between comments, and around "12 replies". */
+html:root ytd-comment-thread-renderer { margin-bottom: calc(var(--as-u) * 2) !important; }
+html:root ytd-comment-replies-renderer .ytSubThreadSubThreadContent { margin-top: 0 !important; }
+html:root ytd-comment-replies-renderer ytd-button-renderer button { height: 24px !important; }
+
+/* The name is the item's name; everything else on its line is quiet. */
+html:root ytd-comment-view-model #author-text,
+html:root ytd-comment-view-model #author-text span { color: var(--as-fg) !important; font-weight: 700 !important; }
+html:root ytd-comment-view-model #published-time-text a,
+html:root ytd-comment-view-model ytd-pinned-comment-badge-renderer,
+html:root ytd-comment-view-model ytd-pinned-comment-badge-renderer * { color: var(--as-muted) !important; }
+/* The video's own channel, which YouTube puts in a filled chip. */
+html:root ytd-author-comment-badge-renderer,
+html:root ytd-author-comment-badge-renderer * {
+  background: none !important;
+  color: var(--as-accent) !important;
+  font-weight: 700 !important;
+  padding-left: 0 !important;
+}
+
+/* Under the video: likes stay as a number. Voting and paid membership go. */
+ytd-watch-metadata dislike-button-view-model,
+ytd-watch-metadata #sponsor-button { display: none !important; }
+html:root ytd-watch-metadata like-button-view-model { pointer-events: none; }

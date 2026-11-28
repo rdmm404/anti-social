@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# Drives the anti-social browser extension on the real youtube.com, in a throwaway Chromium against a disposable Go server. See ../SKILL.md.
+# Every run lives in .verify/desktop-<run-id>/ at the repo root; .verify/desktop-current points at the latest.
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$0")/../../../.." && pwd)
+CHROMIUM=${VERIFY_CHROMIUM:-/usr/bin/chromium}
+export AGENT_BROWSER_SESSION=${VERIFY_SESSION:-verify-desktop}
+YT=https://www.youtube.com
+PG=anti-social-pg
+# Not verify-android's port, so both can run at once.
+PORT=${VERIFY_PORT:-38081}
+RUNTIME=$(command -v podman || command -v docker)
+
+die() { echo "verify: $*" >&2; exit 1; }
+run_dir() { [ -e "$REPO/.verify/desktop-current" ] || die "no run; start one with: verify up"; readlink -f "$REPO/.verify/desktop-current"; }
+state() { local f; f="$(run_dir)/$1"; [ -f "$f" ] && cat "$f" || true; }
+db_url() { echo "postgres://anti_social:dev@127.0.0.1:55432/$(state db)?sslmode=disable"; }
+psql_q() { "$RUNTIME" exec -i "$PG" psql -q -U anti_social -d "$(state db)" -c "$1"; }
+ours() { local pid=$1 want=$2; [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] && tr '\0' ' ' <"/proc/$pid/cmdline" | command grep -q -- "$want"; }
+# agent-browser needs a newer Node than the system's.
+ab() { mise exec node@26.7.0 -- agent-browser "$@"; }
+# Prints the result as JSON.
+js() { ab eval "$1"; }
+
+up() {
+  local id; id=$(date +%Y%m%d-%H%M%S)
+  local dir="$REPO/.verify/desktop-$id"
+  mkdir -p "$dir/shots" "$dir/evidence"
+  ln -sfn "desktop-$id" "$REPO/.verify/desktop-current"
+  local db="anti_social_desktop_${id//-/_}"
+  echo "$db" >"$dir/db"
+
+  (cd "$REPO" && mise run db >/dev/null)
+  "$RUNTIME" exec "$PG" psql -q -U anti_social -d anti_social -c "CREATE DATABASE $db" >/dev/null
+  (umask 077; openssl rand -hex 32 >"$dir/token")
+  (cd "$REPO/server" && mise exec -- go build -o "$dir/anti-social" ./cmd/anti-social)
+  ANTI_SOCIAL_DATABASE_URL="$(db_url)" ANTI_SOCIAL_TOKEN="$(cat "$dir/token")" \
+    ANTI_SOCIAL_ADDR=":$PORT" TZ=America/Toronto \
+    nohup "$dir/anti-social" >"$dir/server.log" 2>&1 &
+  echo $! >"$dir/server.pid"
+  for _ in $(seq 1 50); do curl -fs "http://127.0.0.1:$PORT/healthz" >/dev/null && break; sleep 0.2; done
+  curl -fs "http://127.0.0.1:$PORT/healthz" >/dev/null || { tail "$dir/server.log"; die "server didn't come up"; }
+
+  # Two builds, copied so a rebuild during the run can't change what the browser has loaded:
+  # one that has to pair, and one with the run's owner token baked in.
+  (
+    cd "$REPO/extension"
+    export ANTI_SOCIAL_SERVER_URL="http://127.0.0.1:$PORT"
+    pnpm install --frozen-lockfile >/dev/null && pnpm check >/dev/null
+    ANTI_SOCIAL_DEVICE_TOKEN="" pnpm build >/dev/null && cp -r dist "$dir/extension"
+    ANTI_SOCIAL_DEVICE_TOKEN="$(cat "$dir/token")" pnpm build >/dev/null && cp -r dist "$dir/extension-signed-in"
+    ANTI_SOCIAL_DEVICE_TOKEN="" pnpm build >/dev/null
+  )
+  echo "run $id: server on :$PORT, database $db, extension built, evidence in $dir"
+}
+
+# Starts a fresh Chromium with the run's extension and nothing else: no profile, signed out of
+# YouTube. Unpaired with our server unless --signed-in.
+browser() {
+  local dir ext=extension; dir=$(run_dir)
+  [ "${1:-}" = --signed-in ] && ext=extension-signed-in
+  ab close >/dev/null 2>&1 || true
+  sleep 2 # The old browser has to be gone, or the next command reuses it without the extension.
+  # The driver shows a window whenever an extension is loaded, so headless is asked for by flag.
+  # Muted: a headless browser still plays through the owner's speakers.
+  local args="--class=$WM_CLASS,--mute-audio"
+  if [ -n "${VERIFY_HEADED:-}" ]; then park; else args="--headless=new,$args"; fi
+  ab --executable-path "$CHROMIUM" --args "$args" --extension "$dir/$ext" open "$YT/" >/dev/null
+  loaded || die "the browser started without the extension; run: verify browser"
+  echo "$ext" >"$dir/loaded"
+  echo "browser: $("$CHROMIUM" --version), $ext loaded, session $AGENT_BROWSER_SESSION"
+}
+
+# With VERIFY_HEADED=1 the browser has a window, for the owner to look at. On Hyprland it opens on
+# workspace 5 and never takes focus. A page on a workspace nobody is looking at gets no animation
+# frames, so it stalls until the owner switches to it. The rule lasts until Hyprland reloads its
+# config, so it's set each time.
+WM_CLASS=anti-social-verify
+park() {
+  command -v hyprctl >/dev/null || return 0
+  hyprctl eval "o.window(\"^$WM_CLASS\$\", { workspace = \"${VERIFY_WORKSPACE:-5} silent\", no_initial_focus = true, focus_on_activate = false, suppress_event = \"activate activatefocus\" })" >/dev/null 2>&1 || true
+}
+
+# The content script marks <html> on every youtube.com page it runs on.
+loaded() {
+  for _ in $(seq 1 20); do
+    [ "$(js 'document.documentElement.dataset.asPage || ""')" != '""' ] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+doctor() {
+  local dir ok=1; dir=$(run_dir)
+  echo "run:       $dir"
+  if ours "$(state server.pid)" "$dir/anti-social"; then echo "server:    pid $(state server.pid), ours"; else echo "server:    NOT RUNNING (or not ours)"; ok=0; fi
+  if curl -fs "http://127.0.0.1:$PORT/healthz" >/dev/null; then echo "healthz:   ok on :$PORT"; else echo "healthz:   FAILING on :$PORT"; ok=0; fi
+  if psql_q "select 1" >/dev/null 2>&1; then echo "database:  $(state db)"; else echo "database:  UNREACHABLE"; ok=0; fi
+  [ -f "$dir/extension/manifest.json" ] && echo "extension: built, version $(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$dir/extension/manifest.json")" || { echo "extension: NOT BUILT"; ok=0; }
+  local where; where=$(js 'location.href' 2>/dev/null || true)
+  case "$where" in
+    \"https://www.youtube.com/*)
+      if loaded; then echo "browser:   on $where, $(state loaded) running"; else echo "browser:   on $where WITHOUT the extension"; ok=0; fi ;;
+    *) echo "browser:   NOT on youtube.com (${where:-not running})"; ok=0 ;;
+  esac
+  curl -fs -m 10 -o /dev/null "$YT/" && echo "youtube:   reachable" || { echo "youtube:   UNREACHABLE"; ok=0; }
+  [ $ok = 1 ] && echo "doctor: ready" || { echo "doctor: NOT READY"; return 1; }
+}
+
+# Where the browser is, and what the extension made of it.
+page() {
+  js 'JSON.stringify({url: location.pathname + location.search, page: document.documentElement.dataset.asPage ?? null, title: document.title})'
+}
+
+open_() {
+  local to=${1:?usage: verify open <path or url>}
+  [[ $to = http* ]] || to="$YT$to"
+  ab open "$to" >/dev/null
+  page
+}
+
+# How many elements matching a selector are on screen (laid out, not display:none).
+visible() {
+  local sel=${1:?usage: verify visible <css selector>}
+  js "[...document.querySelectorAll($(printf '%s' "$sel" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'))].filter(e => e.getClientRects().length > 0).length"
+}
+
+wait_for() {
+  local sel=${1:?usage: verify wait-for <css selector> [seconds]} timeout=${2:-20} end=$((SECONDS + ${2:-20}))
+  while [ $SECONDS -lt $end ]; do
+    local n; n=$(visible "$sel")
+    [ "$n" != 0 ] && { echo "$n visible: $sel"; return 0; }
+    sleep 0.5
+  done
+  die "nothing visible matching '$sel' within ${timeout}s"
+}
+
+shot() {
+  local name=${1:?usage: verify shot <name>} out
+  out="$(run_dir)/shots/$name.png"
+  ab screenshot "$out" >/dev/null
+  page >"$(run_dir)/shots/$name.page.txt"
+  echo "$out"
+}
+
+evidence() {
+  local name=${1:?usage: verify evidence <name> <sql>}; shift
+  psql_q "$*" | tee "$(run_dir)/evidence/$name.txt"
+}
+
+down() {
+  local dir; dir=$(run_dir)
+  ab close >/dev/null 2>&1 || true
+  local pid; pid=$(state server.pid)
+  if ours "$pid" "$dir/anti-social"; then kill "$pid"; echo "stopped server $pid"; fi
+  local db; db=$(state db)
+  [ -n "$db" ] && "$RUNTIME" exec "$PG" psql -q -U anti_social -d anti_social -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null && echo "dropped $db"
+  # The signed-in build has the token in it.
+  command rm -rf "$dir/anti-social" "$dir/token" "$dir/extension-signed-in"
+  echo "browser closed; evidence kept in $dir"
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  up) up ;;
+  browser) browser "$@" ;;
+  doctor) doctor ;;
+  open) open_ "$@" ;;
+  page) page ;;
+  visible) visible "$@" ;;
+  wait-for) wait_for "$@" ;;
+  js) js "$@" ;;
+  ab) ab "$@" ;;
+  shot) shot "$@" ;;
+  sql) psql_q "$*" ;;
+  evidence) evidence "$@" ;;
+  log) tail -n "${1:-20}" "$(run_dir)/server.log" ;;
+  token) cat "$(run_dir)/token" ;;
+  url) echo "http://127.0.0.1:$PORT" ;;
+  down) down ;;
+  *) sed -n '2,3p' "$0"; echo "commands: up browser doctor open page visible wait-for js ab shot sql evidence log token url down"; exit 1 ;;
+esac

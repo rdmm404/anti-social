@@ -1,0 +1,77 @@
+/*
+ * YouTube, restyled. Its colours are swapped by value in src/recolour.ts, because the variables
+ * that hold them are renamed too often to list here. This file has the rest: type, corners, and
+ * the few elements that need naming.
+ */
+html:root {
+  color-scheme: dark;
+  background: var(--as-bg) !important;
+}
+html:root body,
+html:root ytd-app {
+  background: var(--as-bg) !important;
+  color: var(--as-fg);
+}
+
+/* JetBrains Mono everywhere. YouTube's icons are SVG, so no icon font is lost. */
+html:root body,
+html:root body * {
+  font-family: var(--as-font) !important;
+}
+
+/* Square corners, except the player's own controls. */
+html:root body *:not(video):not(.html5-video-player):not(.html5-video-player *) {
+  border-radius: var(--as-r) !important;
+}
+
+/* No shadows, glow or frosted glass: text sits on flat surfaces. */
+html:root #frosted-glass { display: none !important; }
+html:root #cinematics,
+html:root #cinematics-container,
+html:root .contribYtLightShapeHost,
+html:root [class*="ytCinematicContainerViewModelBackground"] {
+  display: none !important;
+}
+
+/* Filled buttons: the accent, with black text. */
+html:root .yt-spec-button-shape-next--filled,
+html:root .ytSpecButtonShapeNextFilled {
+  background: var(--as-accent) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--as-on-accent) !important;
+  font-weight: 700 !important;
+}
+
+html:root a.yt-simple-endpoint.yt-formatted-string,
+html:root a.yt-core-attributed-string__link,
+html:root a.ytAttributedStringLink {
+  color: var(--as-accent) !important;
+}
+
+/* Titles in lists are names of items: weight does the work, not size. */
+html:root ytd-video-renderer #video-title,
+html:root .yt-lockup-metadata-view-model__title,
+html:root .ytLockupMetadataViewModelTitle {
+  font-size: var(--as-h3) !important;
+  line-height: 1.4 !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em;
+}
+html:root ytd-watch-metadata h1 {
+  font-size: var(--as-h2) !important;
+  line-height: 1.3 !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em;
+}
+
+/* The player: the accent where YouTube has its red (progress, the scrubber, the marks on CC and quality). */
+html:root .html5-video-player .ytp-swatch-background-color,
+html:root .html5-video-player .ytp-play-progress,
+html:root .html5-video-player .ytp-subtitles-button::after {
+  background: var(--as-accent) !important;
+}
+html:root .html5-video-player .ytp-settings-button::after {
+  background-color: var(--as-accent) !important;
+  color: var(--as-on-accent) !important;
+}

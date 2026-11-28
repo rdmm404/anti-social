@@ -192,6 +192,21 @@ always fetches the newest release. Downloader needs "Install unknown apps" allow
 Settings → My Fire TV → Developer Options. A build signed with another key, such as a local
 one, has to be uninstalled first.
 
+## Desktop extension
+
+`extension/` is a Chromium extension that runs on youtube.com (ADR 0003). The home page is a search box over your subscriptions, playlists and history, which are kept on the Go server and shared with the other clients. The feed, recommendations, end screens, autoplay and Shorts shelves are gone, a Short opens as a regular video, titles are cleaned and thumbnails are frames from the video. Any youtube.com page it doesn't know goes home. It keeps to the same budget and sessions as the other clients: it checks in with the Go server while YouTube's player plays, and pauses the video when the server says stop.
+
+The server's address is built in:
+
+```sh
+cd extension
+pnpm install
+ANTI_SOCIAL_SERVER_URL=https://api.example.org pnpm build    # writes extension/dist
+pnpm test
+```
+
+Load it in Chromium at `chrome://extensions`: turn on Developer mode, choose "Load unpacked", and pick `extension/dist`. After a rebuild, press the extension's reload button there. The first video or search shows "Pair this browser": press Pair and approve the code on the settings page.
+
 ## Layout
 
 | File | Responsibility |
@@ -204,6 +219,7 @@ one, has to be uninstalled first.
 | `main.py` | HTTP routes |
 | `server/` | The Go server |
 | `tv/` | The Fire TV app |
+| `extension/` | The desktop browser extension |
 | `static/` | Frontend, with hls.js, JetBrains Mono and a Lucide icon sprite vendored |
 
 ## Later
