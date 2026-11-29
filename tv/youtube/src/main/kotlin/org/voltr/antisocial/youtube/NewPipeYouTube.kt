@@ -47,6 +47,8 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.math.roundToLong
 
 private val VIDEO_ID = Regex("^[\\w-]{11}$")
@@ -54,6 +56,9 @@ private val CHANNEL_ID = Regex("^(UC[\\w-]{20,}|@[\\w.-]+)$")
 private val PLAYLIST_ID = Regex("^[\\w-]{10,}$")
 private const val SEARCH_RESULTS = 20
 private const val COMMENT_LIMIT = 50
+
+/** On Android this lands in logcat under the tag NewPipeYouTube. */
+private val LOG: Logger = Logger.getLogger("NewPipeYouTube")
 
 /**
  * The language lists are asked for. YouTube swaps a title for its translation into the language
@@ -176,26 +181,33 @@ class NewPipeYouTube(
             block()
         } catch (e: YouTubeError) {
             throw e
-        } catch (e: AgeRestrictedContentException) {
-            throw YouTubeError("YouTube only shows this video to signed-in adults.", e)
-        } catch (e: GeographicRestrictionException) {
-            throw YouTubeError("This video isn't available in this country.", e)
-        } catch (e: PrivateContentException) {
-            throw YouTubeError("This video is private.", e)
-        } catch (e: PaidContentException) {
-            throw YouTubeError("This video is for paying members only.", e)
-        } catch (e: ContentNotAvailableException) {
-            throw YouTubeError("YouTube says this isn't available.", e)
-        } catch (e: ReCaptchaException) {
-            throw YouTubeError("YouTube is asking this connection to prove it's human. Try again later.", e)
-        } catch (e: IOException) {
-            throw YouTubeError("Can't reach YouTube.", e)
         } catch (e: Exception) {
-            throw YouTubeError("YouTube wouldn't give us this (${e.javaClass.simpleName}).", e)
+            throw explain(e)
         } catch (e: LinkageError) {
-            // A Java API this Android lacks: a bug to fix here, but no reason to crash the app.
-            throw YouTubeError("This device is missing something the YouTube code needs (${e.javaClass.simpleName}).", e)
+            throw explain(e)
         }
+    }
+
+    /**
+     * What the screen says for a failure, keeping the failure as its cause. The screen shows one
+     * line; the whole failure goes to logcat (`adb logcat -s NewPipeYouTube`).
+     */
+    private fun explain(e: Throwable): YouTubeError {
+        LOG.log(Level.WARNING, "YouTube request failed", e)
+        val message = when (e) {
+            is AgeRestrictedContentException -> "YouTube only shows this video to signed-in adults."
+            is GeographicRestrictionException -> "This video isn't available in this country."
+            is PrivateContentException -> "This video is private."
+            is PaidContentException -> "This video is for paying members only."
+            is ContentNotAvailableException -> "YouTube says this isn't available."
+            is ReCaptchaException -> "YouTube is asking this connection to prove it's human. Try again later."
+            // Named, because a DNS blocker (UnknownHostException) and a timeout need different fixes.
+            is IOException -> "Can't reach YouTube (${e.javaClass.simpleName})."
+            // A Java API this Android lacks: a bug to fix here, but no reason to crash the app.
+            is LinkageError -> "This device is missing something the YouTube code needs (${e.javaClass.simpleName})."
+            else -> "YouTube wouldn't give us this (${e.javaClass.simpleName})."
+        }
+        return YouTubeError(message, e)
     }
 
     companion object {
