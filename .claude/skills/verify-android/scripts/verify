@@ -11,7 +11,8 @@ PORT=${VERIFY_PORT:-38080}
 # The Fire TV and phone emulators get their own ports, so either can run beside another emulator.
 TV_AVD=firetv-sim TV_EMU_PORT=5580
 PHONE_AVD=phone-sim PHONE_EMU_PORT=5582
-RUNTIME=$(command -v podman || command -v docker)
+# `|| true`: under set -e a missing runtime would otherwise end every command silently.
+RUNTIME=$(command -v podman || command -v docker || true)
 
 die() { echo "verify: $*" >&2; exit 1; }
 run_dir() { [ -e "$REPO/.verify/current" ] || die "no run; start one with: verify up"; readlink -f "$REPO/.verify/current"; }
@@ -19,7 +20,18 @@ state() { local f; f="$(run_dir)/$1"; [ -f "$f" ] && cat "$f" || true; }
 serial() { local s; s=$(state serial); [ -n "$s" ] || die "no device chosen; run: verify device <emulator|phone-emulator|tv|phone>"; echo "$s"; }
 adbd() { "$ADB" -s "$(serial)" "$@"; }
 db_url() { echo "postgres://anti_social:dev@127.0.0.1:55432/$(state db)?sslmode=disable"; }
-ours() { local pid=$1 want=$2; [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] && tr '\0' ' ' <"/proc/$pid/cmdline" | command grep -q -- "$want"; }
+# Linux and macOS both have ps -o command=; macOS has no /proc.
+ours() { local pid=$1 want=$2; [ -n "$pid" ] && ps -p "$pid" -o command= 2>/dev/null | command grep -q -- "$want"; }
+# The pid listening on a TCP port: ss on Linux, lsof on macOS.
+listener() {
+  if command -v ss >/dev/null; then ss -ltnpH "sport = :$1" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1
+  else lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1; fi
+}
+# This machine's address on the route to a host: ip on Linux, route + ipconfig on macOS.
+lan_ip() {
+  if command -v ip >/dev/null; then ip -4 route get "$1" | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+  else ipconfig getifaddr "$(route -n get "$1" | awk '/interface:/ { print $2 }')"; fi
+}
 
 up() {
   local id; id=$(date +%Y%m%d-%H%M%S)
@@ -29,6 +41,7 @@ up() {
   local db="anti_social_verify_${id//-/_}"
   echo "$db" >"$dir/db"
 
+  [ -n "$RUNTIME" ] || die "no podman or docker for the local Postgres; see SKILL.md, macOS"
   (cd "$REPO" && mise run db >/dev/null)
   "$RUNTIME" exec "$PG" psql -q -U anti_social -d anti_social -c "CREATE DATABASE $db" >/dev/null
 
@@ -76,7 +89,7 @@ device() {
       "$ADB" connect "$s" >/dev/null
       "$ADB" -s "$s" get-state >/dev/null || die "$s isn't reachable over adb"
       echo "$s" >"$dir/serial"
-      local ip; ip=$(ip -4 route get "${s%:*}" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+      local ip; ip=$(lan_ip "${s%:*}")
       echo "http://$ip:$PORT" >"$dir/server_url"
       ;;
     *) die "usage: verify device <emulator | phone-emulator | tv <ip:port> | phone <ip:port>>" ;;
@@ -114,7 +127,7 @@ doctor() {
   echo "run:      $dir"
   if ours "$(state server.pid)" "$dir/anti-social"; then echo "server:   pid $(state server.pid), ours"; else echo "server:   NOT RUNNING (or not ours)"; ok=0; fi
   if curl -fs "http://127.0.0.1:$PORT/healthz" >/dev/null; then echo "healthz:  ok on :$PORT"; else echo "healthz:  FAILING on :$PORT"; ok=0; fi
-  local owner; owner=$(ss -ltnpH "sport = :$PORT" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
+  local owner; owner=$(listener "$PORT")
   [ "$owner" = "$(state server.pid)" ] && echo "port:     :$PORT owned by our server" || { echo "port:     :$PORT owned by pid ${owner:-nobody}"; ok=0; }
   if psql_q "select 1" >/dev/null 2>&1; then echo "database: $(state db)"; else echo "database: UNREACHABLE"; ok=0; fi
   local s; s=$(state serial)
