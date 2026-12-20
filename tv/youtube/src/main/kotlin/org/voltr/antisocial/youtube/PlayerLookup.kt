@@ -27,6 +27,10 @@ internal data class PlayerInfo(
     val video: List<Track>,
     /** The AAC audio track to play, if there is one. */
     val audio: Track?,
+    /** `streamingData.hlsManifestUrl`: segments that need no `n` unscrambling. */
+    val hlsManifestUrl: String? = null,
+    /** What streamingData held, for the log. */
+    val streamingKeys: Set<String> = emptySet(),
 ) {
     /** Playable means: OK, with something to put on screen and something to hear. */
     val playable get() = status == "OK" && video.isNotEmpty() && audio != null
@@ -69,6 +73,9 @@ internal class PlayerLookup(
                 continue
             }
             answered = true
+            LOG.info("YouTube client ${client.label} for $videoId: ${info.status}, ${info.video.size} video and " +
+                "${if (info.audio != null) 1 else 0} audio tracks with plain URLs, hls=${info.hlsManifestUrl != null}, " +
+                "streamingData=${info.streamingKeys}")
             if (info.playable) {
                 lastGood = index
                 return Playable(client, info)
@@ -114,7 +121,11 @@ internal fun parsePlayer(json: JsonObject): PlayerInfo {
     }
     val live = videoDetails?.get("isLive")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true ||
         videoDetails?.get("isLiveContent")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true && streaming?.get("hlsManifestUrl") != null
-    return PlayerInfo(status, reason, details, live, video, audio)
+    return PlayerInfo(
+        status, reason, details, live, video, audio,
+        hlsManifestUrl = streaming?.string("hlsManifestUrl"),
+        streamingKeys = streaming?.keys.orEmpty(),
+    )
 }
 
 /** "2024-03-05T10:00:00-07:00" or "2024-03-05" -> "2024-03-05". */

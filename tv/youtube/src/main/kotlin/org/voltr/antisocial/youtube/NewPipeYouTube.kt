@@ -132,7 +132,13 @@ class NewPipeYouTube(
         if (chosen.isEmpty() || audio == null) throw YouTubeError("No playable format for this video.")
 
         // The streams' `n` parameter is scrambled; unscrambled they download at full speed.
-        fun fast(url: String) = YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
+        // If NewPipeExtractor can't (YouTube changed the script), the URL still works, but throttled.
+        fun fast(url: String) = try {
+            YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
+        } catch (e: Exception) {
+            LOG.log(Level.WARNING, "Couldn't unscramble the n parameter for $videoId (${client.label}); streams may be throttled", e)
+            url
+        }
         Streams(
             details = details.copy(id = videoId, title = cleanTitle(details.title)),
             video = chosen.map { it.copy(url = fast(it.url)) },
