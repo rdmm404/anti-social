@@ -20,7 +20,7 @@ Signing in is what gets past YouTube's bot check. On 2026-12-19, from one home I
 - A bot flag or abuse ban lands on the owner's Google account, not an IP.
 - Watching shapes the account's recommendations. No client shows a feed, so this only matters in YouTube's own apps.
 - The library can be changed outside anti-social, in YouTube's apps. The budget is the guardrail, not the library.
-- Reverses parts of `plan-desktop.md` ("Nothing depends on a YouTube account", "The library is ours"): YouTube's own Subscribe and Save come back in the extension. Playlist editing and import in `plan-phone.md` become calls to YouTube instead of our API.
+- Reverses the extension's earlier rules that nothing depends on a YouTube account and that the library is ours: YouTube's own Subscribe and Save come back. On the phone, playlist editing and import become calls to YouTube instead of our API. The steps are in `docs/plans/youtube-sign-in.md`.
 - Multi-user hosting is unchanged: each user signs in to their own Google account on their own devices.
 
 ## Considered options
