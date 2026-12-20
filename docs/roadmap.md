@@ -18,6 +18,10 @@ Four slices: signed-in playback on the TV and phone, the library from YouTube on
 
 Right after the sign-in work. Move the server off the homelab to Cloud Run with Neon and Cloudflare in front, everything in Terraform, so nothing depends on Tailscale. It's independent of the sign-in work: under ADR 0005 the server never talks to YouTube, so its IP doesn't matter for the bot check. Done when the apps and the extension work against the public URL with Tailscale off. See milestone 6 in [plans/hosting.md](plans/hosting.md).
 
+## Later: rethink how anti-social authenticates
+
+I don't fully love how auth works today, even before YouTube sign-in, and ADR 0005 changes the picture: every device now signs in to Google anyway, so a new device goes through YouTube's code and then our pairing code. The whole thing needs a deeper discussion before multi-user (milestone 7). Open questions: does ADR 0004's anonymous account still make sense, could the Google account be the identity so one code does both, and what would the server have to see to verify that. Not designed yet, and nothing in the sign-in work should wait on it.
+
 ## Milestone 4: blocking, updates and SponsorBlock
 
 Phone blocking (Open by default, an accessibility service, a setup screen), Fire TV blocking as far as Fire OS allows, an in-app updater, and SponsorBlock skips on the phone and TV. See [plans/blocking-and-sponsorblock.md](plans/blocking-and-sponsorblock.md).
