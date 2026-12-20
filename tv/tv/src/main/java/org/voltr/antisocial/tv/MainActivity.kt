@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +47,16 @@ class MainActivity : ComponentActivity() {
 private fun Root(services: Services) {
     var signedIn by remember { mutableStateOf(services.signedIn) }
     val budget = services.budget
+    val youtubeSignedIn by services.youtubeSession.signedIn.collectAsState()
     if (!signedIn || budget.signedOut) {
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             SignInScreen(services) {
                 signedIn = true
             }
+        }
+    } else if (!youtubeSignedIn) {
+        Box(Modifier.fillMaxSize().background(Palette.background)) {
+            YouTubeSignInScreen(services)
         }
     } else {
         App(services)

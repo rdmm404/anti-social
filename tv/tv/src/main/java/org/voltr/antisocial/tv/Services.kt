@@ -11,6 +11,10 @@ import kotlinx.coroutines.launch
 import org.voltr.antisocial.core.Api
 import org.voltr.antisocial.core.Status
 import org.voltr.antisocial.core.YouTube
+import org.voltr.antisocial.core.YouTubeAuth
+import org.voltr.antisocial.core.YouTubeSession
+import org.voltr.antisocial.core.YouTubeSignInFlow
+import org.voltr.antisocial.playback.KeystoreLoginStore
 import org.voltr.antisocial.playback.hasHardwareAv1
 import org.voltr.antisocial.youtube.NewPipeYouTube
 import org.voltr.antisocial.core.Budget as BudgetModel
@@ -23,7 +27,11 @@ class Services(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val api = Api(BuildConfig.SERVER_URL, prefs.getString(TOKEN, null) ?: BuildConfig.DEBUG_TOKEN.ifEmpty { null })
-    val youtube: YouTube by lazy { NewPipeYouTube(av1 = hasHardwareAv1()) }
+    val youtubeAuth = YouTubeAuth()
+    /** The device's YouTube sign-in (ADR 0005). Without it nothing plays. */
+    val youtubeSession = YouTubeSession(KeystoreLoginStore(context), youtubeAuth)
+    val youtubeSignIn = YouTubeSignInFlow(youtubeAuth, youtubeSession)
+    val youtube: YouTube by lazy { NewPipeYouTube(av1 = hasHardwareAv1(), session = youtubeSession, auth = youtubeAuth) }
     val budget = Budget(BudgetModel(api, scope), scope)
 
     val signedIn get() = api.token != null

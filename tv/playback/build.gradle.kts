@@ -22,6 +22,7 @@ android {
 
 dependencies {
     api(project(":core"))
+    implementation(libs.serialization.json)
     api(libs.media3.exoplayer)
     implementation(libs.media3.dash)
 

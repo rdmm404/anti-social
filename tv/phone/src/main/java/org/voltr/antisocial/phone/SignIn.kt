@@ -22,6 +22,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.voltr.antisocial.core.ApiError
 import org.voltr.antisocial.core.PairingStarted
+import org.voltr.antisocial.core.SignInState
+import androidx.compose.runtime.LaunchedEffect
 
 sealed interface PairingState {
     data object Idle : PairingState
@@ -116,7 +120,7 @@ private fun tabBuilder(session: CustomTabsSession? = null): CustomTabsIntent.Bui
  * front. Under a sheet the app stays visible and does both. A browser without partial tabs gets
  * a full one, and the app picks up its token as soon as it's back in front.
  */
-fun openApprovalSheet(activity: Activity, url: String) {
+fun openApprovalSheet(activity: Activity, url: String, heightFraction: Double = 0.9) {
     val browser = CustomTabsClient.getPackageName(activity, null)
     if (browser == null) {
         openCustomTab(activity, url)
@@ -126,7 +130,7 @@ fun openApprovalSheet(activity: Activity, url: String) {
         override fun onCustomTabsServiceConnected(name: ComponentName, client: CustomTabsClient) {
             client.warmup(0)
             val session = client.newSession(null)
-            val height = (activity.resources.displayMetrics.heightPixels * 0.9).toInt()
+            val height = (activity.resources.displayMetrics.heightPixels * heightFraction).toInt()
             val intent = tabBuilder(session)
                 .setInitialActivityHeightPx(height, CustomTabsIntent.ACTIVITY_HEIGHT_FIXED)
                 .setToolbarCornerRadiusDp(1)
@@ -186,3 +190,50 @@ fun SignInScreen(services: Services) {
         Label(BuildConfig.SERVER_URL, Type.muted)
     }
 }
+
+/**
+ * Signs this phone in to YouTube with the TV code flow (ADR 0005). It shows the code, and opens
+ * google.com/device as a sheet below it, where the owner is usually signed in to Google already.
+ * The code is typed there; the app keeps polling and goes on by itself once it's approved.
+ */
+@Composable
+fun YouTubeSignInScreen(services: Services) {
+    val state by services.youtubeSignIn.state.collectAsState()
+    val activity = LocalContext.current as Activity
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().padding(Unit5 * 4),
+        verticalArrangement = Arrangement.spacedBy(Unit5 * 4),
+    ) {
+        Label("anti-social", Type.h1)
+        Panel {
+            Label("Sign in to YouTube", Type.h2)
+            Label(
+                "YouTube needs this phone signed in to play videos. You'll get a code to approve " +
+                    "with your Google account.",
+                Type.muted,
+            )
+            when (val current = state) {
+                is SignInState.ShowCode -> {
+                    // The sheet leaves the code on the top of the screen in view.
+                    LaunchedEffect(current.code.deviceCode) {
+                        openApprovalSheet(activity, current.code.verificationUrl, heightFraction = SHEET_FRACTION)
+                    }
+                    Label("Enter this code at ${current.code.verificationUrl}:", Type.body)
+                    Label(current.code.userCode, Type.h1.copy(fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.1.em))
+                    Label("Waiting for approval…", Type.muted)
+                    ActionButton("Open the page again", {
+                        openApprovalSheet(activity, current.code.verificationUrl, heightFraction = SHEET_FRACTION)
+                    })
+                }
+                SignInState.Starting -> Label("Getting a code…", Type.muted)
+                is SignInState.Failed -> {
+                    Label(current.message, Type.problem)
+                    ActionButton("Try again", { services.startYouTubeSignIn() }, primary = true)
+                }
+                SignInState.Idle -> ActionButton("Sign in", { services.startYouTubeSignIn() }, primary = true)
+            }
+        }
+    }
+}
+
+private const val SHEET_FRACTION = 0.6

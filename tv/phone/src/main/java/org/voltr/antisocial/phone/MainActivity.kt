@@ -271,10 +271,13 @@ private fun Root(
 ) {
     val signedIn by services.signedIn.collectAsState()
     val signedOut by services.budget.signedOut.collectAsState()
+    val youtubeSignedIn by services.youtubeSession.signedIn.collectAsState()
     Box(Modifier.fillMaxSize().background(Palette.background)) {
         if (!signedIn || signedOut) {
             LaunchedEffect(signedOut) { if (signedOut) services.signOut() }
             SignInScreen(services)
+        } else if (!youtubeSignedIn) {
+            YouTubeSignInScreen(services)
         } else {
             App(services, navigator, inPip, landscape, setFullScreen)
         }

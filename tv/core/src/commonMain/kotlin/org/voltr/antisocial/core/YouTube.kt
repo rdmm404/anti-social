@@ -22,7 +22,7 @@ interface YouTube {
 }
 
 /** YouTube wouldn't give us this. The message is safe to show. */
-class YouTubeError(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class YouTubeError(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 data class VideoDetails(
     val id: String,

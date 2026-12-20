@@ -77,7 +77,7 @@ data class YouTubeLogin(val clientId: String, val clientSecret: String, val toke
 class YouTubeSignInError(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /** The device has no YouTube session. The apps show the sign-in screen. */
-class NotSignedIn : Exception("Not signed in to YouTube.")
+class NotSignedIn : YouTubeError("Sign in to YouTube to play videos.")
 
 /** Fire TV's YouTube app, which is what youtube.com/tv serves its scripts to. */
 const val TV_PAGE_USER_AGENT =

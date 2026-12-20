@@ -29,7 +29,6 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.voltr.antisocial.core.ChannelPage
 import org.voltr.antisocial.core.Comment
-import org.voltr.antisocial.core.NotSignedIn
 import org.voltr.antisocial.core.Streams
 import org.voltr.antisocial.core.Video
 import org.voltr.antisocial.core.VideoDetails
@@ -181,8 +180,6 @@ class NewPipeYouTube(
         try {
             block()
         } catch (e: YouTubeError) {
-            throw e
-        } catch (e: NotSignedIn) {
             throw e
         } catch (e: CancellationException) {
             throw e
