@@ -6,7 +6,7 @@ Milestones 5 to 8 of [the roadmap](../roadmap.md). Nothing here is built. The se
 
 - A week or so of daily use. Note every imperfection and try to break it: offline, airplane mode, two devices, killing the app mid-video, clearing data. Fix as I go.
 - Decide whether a short video, such as a Short someone sent, can play without starting a session while still counting against the day, without opening a way around sessions.
-- Stop the Python server, delete `src/anti_social/`, `tests/`, `pyproject.toml`, the root `Dockerfile` and `docker-compose.prd.yml`, and `docker-entrypoint.py`. Then the README's Run and Deploy sections are the Go server's only.
+- Stop the Python server, delete `src/anti_social/`, `tests/`, the Python project files, the root `Dockerfile` and `docker-compose.prd.yml`, and `docker-entrypoint.py`. Then the README's Run and Deploy sections are the Go server's only.
 
 Done when a week of daily use finds nothing that makes me stop using it, and the Python server is gone.
 

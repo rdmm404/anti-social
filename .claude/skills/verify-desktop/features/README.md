@@ -1,6 +1,6 @@
 # anti-social desktop verification map
 
-The maintained source for verifying what a user sees on youtube.com with the extension. Read this index, then use the matching feature file as the recipe. The extension is being built slice by slice (`docs/plan-desktop.md`). A feature marked _not built yet_ is reported as unreachable.
+The maintained source for verifying what a user sees on youtube.com with the extension. Read this index, then use the matching feature file as the recipe. The extension is built (see `docs/architecture/extension.md`); what's left is in `docs/roadmap.md`. A feature marked _not built yet_ is reported as unreachable.
 
 ## Baseline preconditions
 

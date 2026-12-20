@@ -1,6 +1,6 @@
 # anti-social Android verification map
 
-The maintained source for verifying what a user does in the Fire TV and phone apps. Read this index, then use the matching feature file as the recipe. The phone app is being built slice by slice (`docs/plan-phone.md`). A phone entry point marked _not built yet_ is reported as unreachable, never as verified through the TV.
+The maintained source for verifying what a user does in the Fire TV and phone apps. Read this index, then use the matching feature file as the recipe. The phone app is built (see `docs/architecture/android.md`); what's left is in `docs/roadmap.md`. A phone entry point marked _not built yet_ is reported as unreachable, never as verified through the TV.
 
 ## Baseline preconditions
 
