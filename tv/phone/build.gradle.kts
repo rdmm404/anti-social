@@ -22,6 +22,8 @@ android {
     defaultConfig {
         applicationId = "org.voltr.antisocial.phone"
         minSdk = 31
+        // j2v8 ships a native library per ABI: the Fire TV and the phones are ARM.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         targetSdk = 36
         // CI passes these, and versionCode has to rise with every release or Android refuses the update.
         versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(1)

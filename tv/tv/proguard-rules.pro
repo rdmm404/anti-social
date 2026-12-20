@@ -10,3 +10,6 @@
 -dontwarn jdk.dynalink.**
 -dontwarn javax.annotation.**
 -dontwarn org.slf4j.impl.**
+
+# j2v8 is called from native code by name.
+-keep class com.eclipsesource.v8.** { *; }

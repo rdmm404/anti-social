@@ -67,7 +67,10 @@ class LiveTest {
             override fun save(login: YouTubeLogin) = loginFile!!.writeText(Json.encodeToString(login))
             override fun clear() = Unit
         }
-        NewPipeYouTube(av1 = false, session = YouTubeSession(store))
+        NewPipeYouTube(
+            av1 = false, session = YouTubeSession(store),
+            js = JsRuntimeFactory { NodeRuntime() }, solverDir = java.nio.file.Files.createTempDirectory("nsolver").toFile(),
+        )
     }
 
     private fun live() = assumeTrue("live tests are off", System.getProperty("live") == "true")

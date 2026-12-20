@@ -1,0 +1,264 @@
+package org.voltr.antisocial.youtube
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.security.MessageDigest
+import java.util.Timer
+import java.util.TimerTask
+import java.util.logging.Level
+import java.util.logging.Logger
+
+/*
+ * Unscrambles the `n` parameter of stream URLs with yt-dlp's EJS solver (the scripts in
+ * resources/nsigsolver/), the way SmartTube does it. Derived from MediaServiceCore's
+ * app/nsigsolver/impl/V8ChallengeProvider.kt and runtime/JsRuntimeChalBaseJCP.kt: the solver
+ * parses YouTube's player script into a preprocessed one (once per player, kept on disk), and
+ * the runtime that holds it answers each video's challenges. Resync from MediaServiceCore or
+ * yt-dlp/ejs when YouTube changes the player.
+ *
+ * Copyright (c) 2020-present yuliskov. MIT License:
+ * https://github.com/yuliskov/MediaServiceCore/blob/master/LICENSE
+ */
+
+private val LOG: Logger = Logger.getLogger("NewPipeYouTube")
+
+/** A JavaScript engine. The apps give it one (Android: j2v8), so this module stays plain JVM. */
+interface JsRuntime : AutoCloseable {
+    /** Runs [script] and returns its value as text. */
+    fun execute(script: String): String?
+
+    /** Puts [value] in a global, outside any script, so a few MB of player needn't be quoted. */
+    fun setGlobal(name: String, value: String)
+
+    /** Reads a global's text, and removes it. */
+    fun takeGlobal(name: String): String?
+
+    fun clearGlobal(name: String)
+}
+
+fun interface JsRuntimeFactory {
+    fun create(): JsRuntime
+}
+
+/** Where the preprocessed player is kept between runs, so a player is parsed once, not per start. */
+class SolverCache(private val dir: File) {
+    private fun file(key: String) = File(dir, "player-" + sha(key).take(16) + ".js")
+
+    fun load(key: String): String? = file(key).takeIf { it.isFile }?.readText()
+
+    fun store(key: String, value: String) {
+        dir.mkdirs()
+        // Only the current player is worth keeping: they're 4 MB each.
+        dir.listFiles { f -> f.name.startsWith("player-") }?.forEach { it.delete() }
+        file(key).writeText(value)
+    }
+
+    fun clear() {
+        dir.listFiles { f -> f.name.startsWith("player-") }?.forEach { it.delete() }
+    }
+
+    private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+}
+
+/** The solver could not answer. [message] says why, for the log. */
+class SolverError(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+private const val SOURCE_GLOBAL = "webPlayerSource"
+private const val PREPROCESSED_GLOBAL = "webPreprocessedPlayer"
+private const val RELEASE_IDLE_MILLIS = 10 * 60 * 1000L
+
+/** Answers each request from the solvers loaded from the preprocessed player. */
+private const val SOLVE_FUNCTION_SCRIPT = """
+    var webSolveLoaded = function (requests) {
+        var solvers = { n: null, sig: null };
+        webSolverFactory(solvers);
+        var responses = requests.map(function (request) {
+            if (request.type !== 'n' && request.type !== 'sig') {
+                return { type: 'error', error: 'Unknown request type: ' + request.type };
+            }
+            var solver = solvers[request.type];
+            if (!solver) {
+                return { type: 'error', error: 'Failed to extract ' + request.type + ' function' };
+            }
+            try {
+                var data = {};
+                for (var i = 0; i < request.challenges.length; i++) {
+                    data[request.challenges[i]] = solver(request.challenges[i]);
+                }
+                return { type: 'result', data: data };
+            } catch (error) {
+                return { type: 'error', error: error instanceof Error ? error.message + '\n' + error.stack : '' + error };
+            }
+        });
+        return { type: 'result', responses: responses };
+    };
+    "";
+"""
+
+/**
+ * Solves `n` challenges against a player script. The runtime keeps the player's solvers loaded
+ * between videos, and lets go of them after ten idle minutes. [fetchPlayer] downloads the script.
+ */
+class NSolver(
+    private val runtimes: JsRuntimeFactory,
+    private val cache: SolverCache,
+    private val fetchPlayer: (playerUrl: String) -> String,
+    private val scripts: () -> String = ::builtinScripts,
+) {
+    private val lock = Any()
+    private var runtime: JsRuntime? = null
+    private var loadedPlayer: String? = null
+    private var lastUsed = 0L
+    private var timer: Timer? = null
+
+    /** The answer for each of [challenges] (`n` values), for the player at [playerUrl]. */
+    fun solve(playerUrl: String, challenges: List<String>): Map<String, String> {
+        if (challenges.isEmpty()) return emptyMap()
+        val output = synchronized(lock) {
+            try {
+                loadPlayer(playerUrl)
+                val request = buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "n")
+                        put("challenges", JsonArray(challenges.map(::JsonPrimitive)))
+                    })
+                }
+                parse(run("JSON.stringify(webSolveLoaded($request));"))
+            } catch (e: SolverError) {
+                dispose()
+                throw e
+            } catch (e: Exception) {
+                dispose()
+                throw SolverError("The n solver failed: ${e.message}", e)
+            } finally {
+                lastUsed = System.currentTimeMillis()
+                scheduleRelease()
+            }
+        }
+        val response = (output["responses"] as? JsonArray)?.firstOrNull()?.jsonObject
+            ?: throw SolverError("The n solver gave no response")
+        if (response.string("type") == "error") throw SolverError("The n solver: ${response.string("error")}")
+        val data = response["data"] as? JsonObject ?: throw SolverError("The n solver gave no data")
+        return challenges.associateWith { data.string(it) ?: throw SolverError("No answer for an n value") }
+    }
+
+    /** Lets go of the engine now. */
+    fun release() = synchronized(lock) { dispose() }
+
+    private fun loadPlayer(playerUrl: String) {
+        if (runtime != null && loadedPlayer == playerUrl) return
+        dispose()
+        val fresh = runtimes.create()
+        runtime = fresh
+        // The libraries and the solver core: parsed once for this engine.
+        run(scripts())
+
+        val loadStart = System.currentTimeMillis()
+        cache.load(playerUrl)?.let { cached ->
+            if (loadSolvers(cached)) {
+                LOG.info("Loaded the n solver's player from the cache in ${System.currentTimeMillis() - loadStart} ms")
+                loadedPlayer = playerUrl
+                return
+            }
+            LOG.warning("The cached player for the n solver doesn't load; fetching it again")
+            cache.clear()
+        }
+
+        val started = System.currentTimeMillis()
+        val preprocessed = preprocess(fetchPlayer(playerUrl))
+        if (!loadSolvers(preprocessed)) throw SolverError("The preprocessed player doesn't load")
+        LOG.info("Prepared the n solver for a new player in ${System.currentTimeMillis() - started} ms")
+        cache.store(playerUrl, preprocessed)
+        loadedPlayer = playerUrl
+    }
+
+    /** The source goes in, and the preprocessed player comes out, as globals, not in a script's text. */
+    private fun preprocess(source: String): String {
+        val rt = runtime ?: throw SolverError("No JS engine")
+        rt.setGlobal(SOURCE_GLOBAL, source)
+        try {
+            parse(rt.execute("""
+                var $PREPROCESSED_GLOBAL;
+                (function () {
+                    var output = jsc({ type: "player", player: $SOURCE_GLOBAL, requests: [], output_preprocessed: true });
+                    $PREPROCESSED_GLOBAL = output.preprocessed_player;
+                    delete output.preprocessed_player;
+                    return JSON.stringify(output);
+                })();
+            """) ?: throw SolverError("The solver gave no output"))
+        } finally {
+            rt.clearGlobal(SOURCE_GLOBAL)
+        }
+        return rt.takeGlobal(PREPROCESSED_GLOBAL) ?: throw SolverError("The solver gave no preprocessed player")
+    }
+
+    private fun loadSolvers(preprocessed: String): Boolean {
+        val rt = runtime ?: return false
+        rt.setGlobal(PREPROCESSED_GLOBAL, preprocessed)
+        return try {
+            rt.execute("var webSolverFactory = new Function('_result', $PREPROCESSED_GLOBAL);\n$SOLVE_FUNCTION_SCRIPT")
+            true
+        } catch (e: Exception) {
+            LOG.log(Level.WARNING, "Can't load the n solver's player: ${e.message}")
+            false
+        } finally {
+            rt.clearGlobal(PREPROCESSED_GLOBAL)
+        }
+    }
+
+    private fun run(script: String): String =
+        (runtime ?: throw SolverError("No JS engine")).execute(script) ?: throw SolverError("The JS engine gave no answer")
+
+    private fun parse(text: String): JsonObject {
+        val json = try {
+            Json.parseToJsonElement(text).jsonObject
+        } catch (e: Exception) {
+            throw SolverError("Can't read the solver's output", e)
+        }
+        if (json.string("type") == "error") throw SolverError("The solver: ${json.string("error")}")
+        return json
+    }
+
+    private fun dispose() {
+        loadedPlayer = null
+        val rt = runtime ?: return
+        runtime = null
+        try {
+            rt.close()
+        } catch (e: Exception) {
+            LOG.warning("Can't let go of the JS engine: ${e.message}")
+        }
+    }
+
+    private fun scheduleRelease() {
+        if (timer != null || runtime == null) return
+        timer = Timer("n-solver-release", true).also {
+            it.schedule(object : TimerTask() {
+                override fun run() {
+                    synchronized(lock) {
+                        timer = null
+                        if (System.currentTimeMillis() - lastUsed >= RELEASE_IDLE_MILLIS) dispose() else scheduleRelease()
+                    }
+                }
+            }, RELEASE_IDLE_MILLIS)
+        }
+    }
+
+    private fun JsonObject.string(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
+}
+
+/** polyfill, meriyah, astring and the solver core, in the order they need to load. */
+fun builtinScripts(): String =
+    listOf("polyfill.js", "meriyah-6.1.4.min.js", "astring-1.9.0.min.js", "yt.solver.core.js").joinToString("\n") { name ->
+        NSolver::class.java.getResourceAsStream("/nsigsolver/$name")?.bufferedReader()?.use { it.readText() }
+            ?: throw SolverError("Missing $name")
+    } + "\n\"\";"

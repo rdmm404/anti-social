@@ -26,7 +26,7 @@ internal class TvContext(
     private val auth: YouTubeAuth,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    data class Info(val visitorData: String, val signatureTimestamp: Int)
+    data class Info(val visitorData: String, val signatureTimestamp: Int, val playerUrl: String = "")
 
     private val lock = Mutex()
     private var cached: Info? = null
@@ -35,7 +35,7 @@ internal class TvContext(
     suspend fun get(): Info = lock.withLock {
         cached?.takeIf { now() - cachedAt < TTL_MILLIS }?.let { return it }
         val page = auth.tvPage()
-        val info = Info(page.visitorData, auth.signatureTimestamp(page))
+        val info = Info(page.visitorData, auth.signatureTimestamp(page), page.playerUrl)
         cached = info
         cachedAt = now()
         info

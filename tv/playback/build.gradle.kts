@@ -22,6 +22,8 @@ android {
 
 dependencies {
     api(project(":core"))
+    api(project(":youtube"))
+    api(libs.j2v8) { artifact { type = "aar" } }
     implementation(libs.serialization.json)
     api(libs.media3.exoplayer)
     implementation(libs.media3.dash)

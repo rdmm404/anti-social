@@ -25,6 +25,7 @@ media3-session = { module = "androidx.media3:media3-session", version.ref = "med
 androidx-browser = { module = "androidx.browser:browser", version = "1.8.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+j2v8 = { module = "com.eclipsesource.j2v8:j2v8", version = "6.2.1" }
 zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
 junit = { module = "junit:junit", version = "4.13.2" }
 robolectric = { module = "org.robolectric:robolectric", version = "4.16" }

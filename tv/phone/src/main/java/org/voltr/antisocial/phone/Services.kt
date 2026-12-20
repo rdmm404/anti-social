@@ -15,6 +15,7 @@ import org.voltr.antisocial.core.YouTubeAuth
 import org.voltr.antisocial.core.YouTubeSession
 import org.voltr.antisocial.core.YouTubeSignInFlow
 import org.voltr.antisocial.playback.KeystoreLoginStore
+import org.voltr.antisocial.playback.V8JsRuntime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.voltr.antisocial.playback.hasHardwareAv1
@@ -41,7 +42,10 @@ class Services(val context: Context) {
     /** The device's YouTube sign-in (ADR 0005). Without it nothing plays. */
     val youtubeSession = YouTubeSession(KeystoreLoginStore(context), youtubeAuth)
     val youtubeSignIn = YouTubeSignInFlow(youtubeAuth, youtubeSession)
-    val youtube: YouTube by lazy { NewPipeYouTube(av1 = hasHardwareAv1(), session = youtubeSession, auth = youtubeAuth) }
+    val youtube: YouTube by lazy { NewPipeYouTube(
+            av1 = hasHardwareAv1(), session = youtubeSession, auth = youtubeAuth,
+            js = V8JsRuntime.factory, solverDir = java.io.File(context.cacheDir, "nsolver"),
+        ) }
     val budget = Budget(api, scope)
     val playback = PlaybackController(this)
     val pairing = Pairing(this)

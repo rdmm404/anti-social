@@ -39,11 +39,15 @@ What the 2026-12-19 test found, from a home IP that YouTube was bot-checking:
 
 So the Samsung TV client goes first for us. SmartTube puts the TV client first, because it also makes the TV PoToken (`app/potokennp2/TvPoTokenProvider.kt`, BotGuard in a WebView). We skip that until a client we need requires it.
 
-**Stream URLs** come back plain, with no signature cipher. Their `n` parameter still has to be unscrambled with YouTube's player script before they download at full speed. NewPipeExtractor already does that (`YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated`), so we keep using it for this.
+**Stream URLs** come back plain, with no signature cipher. Their `n` parameter still has to be unscrambled with YouTube's player script, or the download is refused (403, seen 2026-12-19).
+
+**n-unscrambling is ours now (ported from SmartTube), not NewPipeExtractor's.** On 2026-12-19 NewPipeExtractor's finder (v0.27.0 and v0.27.2) matched the wrong function in YouTube's current players, and nothing upstream fixed it. SmartTube's legacy `NSigExtractor.kt` doesn't read today's players either (their string tables are XOR-indexed). SmartTube now runs yt-dlp's EJS solver, so we copy that: `youtube/src/main/resources/nsigsolver/` holds its scripts (meriyah, astring, polyfill, `yt.solver.core.js`), and `NSolver.kt` is derived from MediaServiceCore's `V8ChallengeProvider.kt`. The solver parses the TV player script (the one `/tv` names, which Samsung's URLs were made for) once, keeps the prepared player on disk (about 4 MB, in the app's cache folder), and keeps the engine loaded between videos. Resync the scripts and `NSolver.kt` from MediaServiceCore or yt-dlp/ejs when YouTube changes the player. Notices are in `tv/licenses/nsigsolver.md`.
+
+The engine is behind `JsRuntime`, so the `youtube` module stays plain JVM. The apps give it **j2v8** (V8), in `playback`. Why: SmartTube runs the solver in it, so it's proven on the real script; QuickJS is unproven on a 2.5 MB player, and Rhino (NewPipe's) is too slow for meriyah over that much. Cost: a native library per ABI, so the apps ship only `arm64-v8a` and `armeabi-v7a` (the phone and the Fire TV), about 7 MB each. The solver's unit tests run its real scripts over a saved copy of the 32ecd6ef player with node standing in for j2v8.
 
 ## What stays on NewPipeExtractor
 
-Search, channel pages and unscrambling the `n` parameter. Those work anonymously today. If YouTube starts bot-checking them, they move to signed-in requests the same way.
+Search, channel pages, comments and playlists. Those work anonymously today. If YouTube starts bot-checking them, they move to signed-in requests the same way.
 
 ## What it doesn't do
 

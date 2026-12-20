@@ -22,7 +22,6 @@ import org.schabi.newpipe.extractor.localization.DateWrapper
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
-import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -39,6 +38,7 @@ import org.voltr.antisocial.core.YouTubePlaylist
 import org.voltr.antisocial.core.YouTubeSession
 import org.voltr.antisocial.core.chooseVideoTracks
 import org.voltr.antisocial.core.cleanTitle
+import java.io.File
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -53,6 +53,7 @@ private val CHANNEL_ID = Regex("^(UC[\\w-]{20,}|@[\\w.-]+)$")
 private val PLAYLIST_ID = Regex("^[\\w-]{10,}$")
 private const val SEARCH_RESULTS = 20
 private const val COMMENT_LIMIT = 50
+private val N_PARAM = Regex("""[?&]n=([^&]+)""")
 
 /** On Android this lands in logcat under the tag NewPipeYouTube. */
 private val LOG: Logger = Logger.getLogger("NewPipeYouTube")
@@ -75,11 +76,35 @@ class NewPipeYouTube(
     /** The device's YouTube sign-in, which stream lookups are made with (ADR 0005). */
     session: YouTubeSession,
     auth: YouTubeAuth = YouTubeAuth(),
+    /** The JavaScript engine the `n` solver runs in. */
+    js: JsRuntimeFactory,
+    /** Where the solver keeps the player it prepared, so it's parsed once and not at each start. */
+    solverDir: File,
 ) : YouTube {
+    private val tv = TvContext(auth)
     private val lookup = PlayerLookup(
         PlayerClients.ORDER,
-        PlayerRequests(session, TvContext(auth)).let { requests -> { client, id -> requests.fetch(client, id) } },
+        PlayerRequests(session, tv).let { requests -> { client, id -> requests.fetch(client, id) } },
     )
+    private val solver = NSolver(
+        js,
+        SolverCache(solverDir),
+        fetchPlayer = { url -> fetchText(url) },
+    )
+
+    /** [urls] with their `n` parameter unscrambled by the TV player's solver, which they were made for. */
+    private suspend fun unscramble(urls: List<String>): Map<String, String> {
+        val challenges = urls.mapNotNull { N_PARAM.find(it)?.groupValues?.get(1) }.distinct()
+        if (challenges.isEmpty()) return urls.associateWith { it }
+        val answers = try {
+            solver.solve(tv.get().playerUrl, challenges)
+        } catch (e: SolverError) {
+            throw YouTubeError("Couldn't unscramble YouTube's stream addresses.", e)
+        }
+        return urls.associateWith { url ->
+            N_PARAM.find(url)?.let { m -> url.replaceRange(m.groups[1]!!.range, answers.getValue(m.groupValues[1])) } ?: url
+        }
+    }
 
     init {
         initialize()
@@ -132,13 +157,8 @@ class NewPipeYouTube(
         if (chosen.isEmpty() || audio == null) throw YouTubeError("No playable format for this video.")
 
         // The streams' `n` parameter is scrambled; unscrambled they download at full speed.
-        // If NewPipeExtractor can't (YouTube changed the script), the URL still works, but throttled.
-        fun fast(url: String) = try {
-            YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
-        } catch (e: Exception) {
-            LOG.log(Level.WARNING, "Couldn't unscramble the n parameter for $videoId (${client.label}); streams may be throttled", e)
-            url
-        }
+        val solved = unscramble(chosen.map { it.url } + audio.url)
+        fun fast(url: String) = solved.getValue(url)
         Streams(
             details = details.copy(id = videoId, title = cleanTitle(details.title)),
             video = chosen.map { it.copy(url = fast(it.url)) },
@@ -181,6 +201,19 @@ class NewPipeYouTube(
         val videos = items.toVideos(allowShorts = true).distinctBy { it.id }.take(limit)
         YouTubePlaylist(cleanTitle(info.name), videos)
     }
+
+    private fun fetchText(url: String): String {
+        val request = okhttp3.Request.Builder().url(url).header("User-Agent", org.voltr.antisocial.core.TV_PAGE_USER_AGENT).build()
+        return playerHttp.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            response.body.string()
+        }
+    }
+
+    private val playerHttp = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
 
     private suspend fun <T> extract(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         try {
