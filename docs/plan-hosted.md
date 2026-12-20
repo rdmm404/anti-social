@@ -1,5 +1,7 @@
 # Plan: the hosted version
 
+> **2026-12-19:** ADR 0005 moves the library (subscriptions, playlists, watch history) to the YouTube account and has every client sign in to YouTube. Where this plan says the library comes from our server, that's superseded.
+
 How to get from the self-hosted server to the design in ADRs 0001-0004. The first milestones serve one user, me, and multi-user comes only after the core has been lived with. The Python server keeps running until every client has moved off it.
 
 This is a direction, not a contract. Each milestone ships a thin slice that works end to end, and the order changes as we learn.

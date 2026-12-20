@@ -1,5 +1,7 @@
 # Plan: the phone app (milestone 2)
 
+> **2026-12-19:** ADR 0005 moves the library (subscriptions, playlists, watch history) to the YouTube account and has every client sign in to YouTube. Where this plan says the library comes from our server, that's superseded.
+
 Milestone 2 of `docs/plan-hosted.md`, broken into slices for whoever builds it. Each slice ends with something installed on the phone that works end to end. Build them in order and commit each one when its criterion holds.
 
 **Done when** the app is installed on the owner's OnePlus 12 (Android 16), is paired with the Go server, and does everything the Fire TV app does, plus what the v1 web app did (slices 5 and 6).

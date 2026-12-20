@@ -17,7 +17,7 @@ The owner made these calls; build to them.
 
 - **A regular extension.** SponsorBlock and the browser-policy setup script are milestone 4. A browser without the extension gets around it, and that's accepted.
 - **Chromium only**, loaded unpacked from `extension/dist`. No Firefox. From milestone 4 it's an unlisted Chrome Web Store listing (see Distribution below); a public listing waits for milestone 7.
-- **Signed in to YouTube or not, it works the same.** The owner isn't. Nothing depends on a YouTube account.
+- ~~**Signed in to YouTube or not, it works the same.**~~ Reversed by ADR 0005: the extension needs the youtube.com session, and every client is signed in.
 - **Home is a search box** with subscriptions and playlists under it (slice 3). No feed.
 - **Shorts play as regular videos**: a Shorts link goes to the watch page, as on the phone. Shorts shelves and the swipe feed are hidden. **Comments are shown.**
 - **Unknown pages go home.** Only home, search, watch, channel and playlist pages are kept, so a feed YouTube adds later is blocked without being listed.
@@ -25,13 +25,13 @@ The owner made these calls; build to them.
 - **One tab plays at a time.** Starting a video in a second tab pauses the first.
 - **Pairing** is the phone's: the extension starts a pairing, opens `/pair?code=...` in a tab, and claims its token once it's approved.
 - **Server calls go from the background worker**, which has host permission for the server. The server needs no CORS change.
-- **The library is ours** (slice 3): subscriptions, playlists and history come from our server, and YouTube's own subscribe, save and history controls are hidden.
+- ~~**The library is ours** (slice 3).~~ Reversed by ADR 0005: subscriptions, playlists and watch history are the YouTube account's, and YouTube's own Subscribe and Save come back. Usage stays ours.
 - **Design:** the `ui-taste` skill, with the tokens in `extension/css/tokens.css`. A consistency pass across clients comes later.
 - **Embeds on other sites** are out of scope. That's a known gap.
 
 ## Open
 
-- Since the extension runs inside the user's YouTube session, it could use their YouTube history and playlists instead of tracking our own. Phone and TV extract anonymously and can't see those, so the library would differ between devices. Not decided; slice 3 builds on our server unless the owner says otherwise.
+- Since the extension runs inside the user's YouTube session, it could use their YouTube history and playlists instead of tracking our own. Phone and TV extract anonymously and can't see those, so the library would differ between devices. Decided 2026-12-19 in ADR 0005: every client signs in, and the library is the account's.
 - ~~Ads~~ Decided 2026-11-11: ad time doesn't count against the budget, and ads aren't stopped.
 - Drawing our own search, channel and playlist pages instead of restyling YouTube's. See below. Not decided.
 
