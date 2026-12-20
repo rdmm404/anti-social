@@ -1,5 +1,6 @@
 package org.voltr.antisocial.youtube
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.InfoItem
@@ -21,25 +22,22 @@ import org.schabi.newpipe.extractor.localization.DateWrapper
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
-import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
-import org.schabi.newpipe.extractor.stream.AudioStream
-import org.schabi.newpipe.extractor.stream.AudioTrackType
-import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.Description
-import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
-import org.schabi.newpipe.extractor.stream.VideoStream
 import org.voltr.antisocial.core.ChannelPage
 import org.voltr.antisocial.core.Comment
+import org.voltr.antisocial.core.NotSignedIn
 import org.voltr.antisocial.core.Streams
-import org.voltr.antisocial.core.Track
 import org.voltr.antisocial.core.Video
 import org.voltr.antisocial.core.VideoDetails
 import org.voltr.antisocial.core.YouTube
+import org.voltr.antisocial.core.YouTubeAuth
 import org.voltr.antisocial.core.YouTubeError
 import org.voltr.antisocial.core.YouTubePlaylist
+import org.voltr.antisocial.core.YouTubeSession
 import org.voltr.antisocial.core.chooseVideoTracks
 import org.voltr.antisocial.core.cleanTitle
 import java.io.IOException
@@ -75,7 +73,15 @@ private val ORIGINAL_TITLES = Localization("zu")
 class NewPipeYouTube(
     /** Whether the device decodes AV1 in hardware. Without it, nothing above 1080p is offered. */
     private val av1: Boolean,
+    /** The device's YouTube sign-in, which stream lookups are made with (ADR 0005). */
+    session: YouTubeSession,
+    auth: YouTubeAuth = YouTubeAuth(),
 ) : YouTube {
+    private val lookup = PlayerLookup(
+        PlayerClients.ORDER,
+        PlayerRequests(session, TvContext(auth)).let { requests -> { client, id -> requests.fetch(client, id) } },
+    )
+
     init {
         initialize()
     }
@@ -113,31 +119,26 @@ class NewPipeYouTube(
 
     override suspend fun streams(videoId: String): Streams = extract {
         if (!VIDEO_ID.matches(videoId)) throw YouTubeError("Not a video id.")
-        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
-        if (info.streamType != StreamType.VIDEO_STREAM) throw YouTubeError("Live streams aren't supported.")
+        val (client, info) = try {
+            lookup.firstPlayable(videoId)
+        } catch (e: NoPlayableClient) {
+            LOG.warning("No YouTube client played $videoId: ${e.failures.joinToString("; ")}")
+            throw YouTubeError(e.message, e)
+        }
+        if (info.live) throw YouTubeError("Live streams aren't supported.")
+        val details = info.details ?: throw YouTubeError("YouTube gave no details for this video.")
 
-        val video = chooseVideoTracks(
-            info.videoOnlyStreams.mapNotNull { it.toTrack() },
-            maxHeight = if (av1) 2160 else 1080,
-        )
-        val audio = chooseAudio(info.audioStreams)
-        if (video.isEmpty() || audio == null) throw YouTubeError("No playable format for this video.")
+        val chosen = chooseVideoTracks(info.video, maxHeight = if (av1) 2160 else 1080)
+        val audio = info.audio
+        if (chosen.isEmpty() || audio == null) throw YouTubeError("No playable format for this video.")
 
+        // The streams' `n` parameter is scrambled; unscrambled they download at full speed.
+        fun fast(url: String) = YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
         Streams(
-            details = VideoDetails(
-                id = videoId,
-                title = cleanTitle(info.name),
-                channel = info.uploaderName.orEmpty(),
-                channelId = channelIdOf(info.uploaderUrl),
-                durationSeconds = info.duration,
-                description = plainText(info.description),
-                views = info.viewCount.takeIf { it >= 0 },
-                likes = info.likeCount.takeIf { it >= 0 },
-                uploaded = info.uploadDate?.let(::isoDate),
-            ),
-            video = video,
-            audio = audio,
-            headers = headersFor(audio.url),
+            details = details.copy(id = videoId, title = cleanTitle(details.title)),
+            video = chosen.map { it.copy(url = fast(it.url)) },
+            audio = audio.copy(url = fast(audio.url)),
+            headers = mapOf("User-Agent" to client.userAgent),
         )
     }
 
@@ -176,10 +177,14 @@ class NewPipeYouTube(
         YouTubePlaylist(cleanTitle(info.name), videos)
     }
 
-    private suspend fun <T> extract(block: () -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> extract(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         try {
             block()
         } catch (e: YouTubeError) {
+            throw e
+        } catch (e: NotSignedIn) {
+            throw e
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             throw explain(e)
@@ -350,61 +355,6 @@ private fun unescape(text: String): String = ENTITY.replace(text) { match ->
     }
 }
 
-/** Only MP4 tracks with an index can be played in ranges; the rest are left out. */
-internal fun VideoStream.toTrack(): Track? {
-    val itag = itagItem ?: return null
-    if (!isVideoOnly || deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP || !isUrl) return null
-    if (format?.mimeType != "video/mp4" || itag.indexEnd <= 0 || itag.initEnd <= 0) return null
-    val codecs = itag.codec ?: return null
-    return Track(
-        url = content,
-        mimeType = "video/mp4",
-        codecs = codecs,
-        bitrate = itag.bitrate,
-        init = itag.initStart.toLong()..itag.initEnd.toLong(),
-        index = itag.indexStart.toLong()..itag.indexEnd.toLong(),
-        width = itag.width,
-        height = itag.height,
-        fps = itag.fps.coerceAtLeast(0),
-        hdr = isHdr(codecs),
-    )
-}
-
 /** 10-bit AV1 and VP9 profile 2 are how YouTube serves HDR. */
 internal fun isHdr(codecs: String): Boolean =
     (codecs.startsWith("av01") && codecs.split('.').getOrNull(3) == "10") || codecs.startsWith("vp09.02")
-
-/** AAC, in the original language if the video has dubs, without dynamic range compression. */
-internal fun chooseAudio(streams: List<AudioStream>): Track? =
-    streams
-        .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
-        .filter { it.itagItem?.let { itag -> itag.indexEnd > 0 && itag.codec?.startsWith("mp4a.40.2") == true } == true }
-        .filter { it.itagItem?.isDrc != true }
-        .sortedWith(
-            compareByDescending<AudioStream> { it.audioTrackType == AudioTrackType.ORIGINAL || it.audioTrackType == null }
-                .thenByDescending { it.averageBitrate },
-        )
-        .firstOrNull()
-        ?.let { stream ->
-            val itag = stream.itagItem!!
-            Track(
-                url = stream.content,
-                mimeType = "audio/mp4",
-                codecs = itag.codec,
-                bitrate = itag.bitrate,
-                init = itag.initStart.toLong()..itag.initEnd.toLong(),
-                index = itag.indexStart.toLong()..itag.indexEnd.toLong(),
-                sampleRate = itag.sampleRate.coerceAtLeast(0),
-                channels = itag.audioChannels.takeIf { it > 0 } ?: 2,
-            )
-        }
-
-/** YouTube checks that stream requests come from the client the URLs were made for. */
-internal fun headersFor(url: String): Map<String, String> = when {
-    YoutubeParsingHelper.isVisionOsStreamingUrl(url) ->
-        mapOf("User-Agent" to YoutubeParsingHelper.getVisionOsUserAgent(NewPipe.getPreferredLocalization()))
-    YoutubeParsingHelper.isWebStreamingUrl(url) ->
-        YoutubeParsingHelper.getOriginReferrerHeaders("https://www.youtube.com").mapValues { it.value.first() }
-    else -> emptyMap()
-}
-

@@ -4,6 +4,12 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assume.assumeTrue
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.voltr.antisocial.core.LoginStore
+import org.voltr.antisocial.core.YouTubeLogin
+import org.voltr.antisocial.core.YouTubeSession
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,7 +59,16 @@ class ParsingTest {
 
 /** Reaches YouTube, so it only runs when asked: ./gradlew :youtube:test -Plive */
 class LiveTest {
-    private val youtube by lazy { NewPipeYouTube(av1 = false) }
+    // Signed in with a login file (JSON of YouTubeLogin) named by YOUTUBE_LOGIN_FILE; never committed.
+    private val loginFile = System.getenv("YOUTUBE_LOGIN_FILE")?.let(::File)
+    private val youtube by lazy {
+        val store = object : LoginStore {
+            override fun load() = Json.decodeFromString<YouTubeLogin>(loginFile!!.readText())
+            override fun save(login: YouTubeLogin) = loginFile!!.writeText(Json.encodeToString(login))
+            override fun clear() = Unit
+        }
+        NewPipeYouTube(av1 = false, session = YouTubeSession(store))
+    }
 
     private fun live() = assumeTrue("live tests are off", System.getProperty("live") == "true")
 
@@ -93,6 +108,7 @@ class LiveTest {
     @Test
     fun `streams are playable in ranges`() = runBlocking {
         live()
+        assumeTrue("needs YOUTUBE_LOGIN_FILE", loginFile != null)
         val streams = youtube.streams("spUNpyF58BY")
         println(streams.details)
         println(streams.video.map { "${it.codecs} ${it.height}p${it.fps}" } + streams.audio.codecs)

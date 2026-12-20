@@ -18,6 +18,7 @@ dependencies {
     implementation(libs.newpipe.extractor)
     implementation(libs.okhttp)
     implementation(libs.coroutines.core)
+    implementation(libs.serialization.json)
 
     testImplementation(kotlin("test"))
     testImplementation(libs.coroutines.test)

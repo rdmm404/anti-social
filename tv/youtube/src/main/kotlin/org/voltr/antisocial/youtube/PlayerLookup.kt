@@ -1,0 +1,183 @@
+package org.voltr.antisocial.youtube
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import org.voltr.antisocial.core.NotSignedIn
+import org.voltr.antisocial.core.Track
+import org.voltr.antisocial.core.VideoDetails
+import java.io.IOException
+import java.util.logging.Level
+import java.util.logging.Logger
+
+/* The fallback loop is SmartTube's (FormatInfoWrapper.kt, MIT, copyright (c) 2020-present yuliskov). */
+
+private val LOG: Logger = Logger.getLogger("NewPipeYouTube")
+
+/** What one client's /player answer holds, read from its JSON. */
+internal data class PlayerInfo(
+    val status: String,
+    val reason: String?,
+    val details: VideoDetails?,
+    val live: Boolean,
+    /** Every video-only MP4 with a plain URL and ranges. Not yet narrowed to one per height. */
+    val video: List<Track>,
+    /** The AAC audio track to play, if there is one. */
+    val audio: Track?,
+) {
+    /** Playable means: OK, with something to put on screen and something to hear. */
+    val playable get() = status == "OK" && video.isNotEmpty() && audio != null
+}
+
+/** A client that answered playable. */
+internal data class Playable(val client: PlayerClient, val info: PlayerInfo)
+
+/** No client could play the video. [message] is safe to show. */
+internal class NoPlayableClient(override val message: String, val failures: List<String>) : Exception(message)
+
+/**
+ * Asks each client in turn until one answers playable. A client that fails, says unplayable,
+ * or answers with nothing to play is skipped, and the next gets a go. The next video starts at
+ * the client that last worked.
+ */
+internal class PlayerLookup(
+    private val clients: List<PlayerClient>,
+    private val fetch: suspend (PlayerClient, String) -> JsonObject,
+) {
+    @Volatile private var lastGood = 0
+
+    suspend fun firstPlayable(videoId: String): Playable {
+        val failures = mutableListOf<String>()
+        var reason: String? = null
+        var io: IOException? = null
+        var answered = false
+        val start = lastGood.coerceIn(clients.indices)
+        for (step in clients.indices) {
+            val index = (start + step) % clients.size
+            val client = clients[index]
+            val info = try {
+                parsePlayer(fetch(client, videoId))
+            } catch (e: NotSignedIn) {
+                throw e
+            } catch (e: IOException) {
+                io = e
+                failures += "${client.label}: ${e.message ?: e.javaClass.simpleName}"
+                LOG.log(Level.WARNING, "YouTube client ${client.label} failed: ${e.javaClass.simpleName}: ${e.message}")
+                continue
+            }
+            answered = true
+            if (info.playable) {
+                lastGood = index
+                return Playable(client, info)
+            }
+            val why = info.reason?.let { "${info.status}: $it" } ?: info.status
+            failures += "${client.label}: $why"
+            if (reason == null && info.status != "OK") reason = info.reason
+            LOG.warning("YouTube client ${client.label} didn't play $videoId: $why" +
+                if (info.status == "OK") " (no usable streams)" else "")
+        }
+        // Nothing but network failures: that's the real problem, not the video.
+        if (io != null && !answered) throw io
+        throw NoPlayableClient(
+            reason?.let { "YouTube won't play this video: $it" } ?: "YouTube gave no playable streams for this video.",
+            failures,
+        )
+    }
+}
+
+internal fun parsePlayer(json: JsonObject): PlayerInfo {
+    val playability = json["playabilityStatus"] as? JsonObject
+    val status = playability?.string("status") ?: "UNKNOWN"
+    val reason = playability?.string("reason")
+    val videoDetails = json["videoDetails"] as? JsonObject
+    val streaming = json["streamingData"] as? JsonObject
+    val formats = (streaming?.get("adaptiveFormats") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+
+    val video = formats.mapNotNull(::videoTrack)
+    val audio = chooseAudioFormat(formats)
+
+    val details = videoDetails?.let {
+        VideoDetails(
+            id = it.string("videoId").orEmpty(),
+            title = it.string("title").orEmpty(),
+            channel = it.string("author").orEmpty(),
+            channelId = it.string("channelId"),
+            durationSeconds = it.string("lengthSeconds")?.toLongOrNull() ?: 0,
+            description = it.string("shortDescription").orEmpty(),
+            views = it.string("viewCount")?.toLongOrNull(),
+            likes = null,
+            uploaded = publishDate(json),
+        )
+    }
+    val live = videoDetails?.get("isLive")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true ||
+        videoDetails?.get("isLiveContent")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true && streaming?.get("hlsManifestUrl") != null
+    return PlayerInfo(status, reason, details, live, video, audio)
+}
+
+/** "2024-03-05T10:00:00-07:00" or "2024-03-05" -> "2024-03-05". */
+private fun publishDate(json: JsonObject): String? =
+    ((json["microformat"] as? JsonObject)?.get("playerMicroformatRenderer") as? JsonObject)
+        ?.let { it.string("publishDate") ?: it.string("uploadDate") }
+        ?.take(10)?.takeIf { it.length == 10 }
+
+private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.range(name: String): LongRange? {
+    val range = this[name] as? JsonObject ?: return null
+    val start = range.string("start")?.toLongOrNull() ?: return null
+    val end = range.string("end")?.toLongOrNull() ?: return null
+    return start..end
+}
+
+private fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitive)?.longOrNull
+
+private val MIME = Regex("""^(video|audio)/mp4;\s*codecs="([^"]+)"""")
+
+/** Only MP4 tracks with a plain URL and an index can be played in ranges; the rest are left out. */
+private fun videoTrack(format: JsonObject): Track? {
+    val (kind, codecs) = MIME.find(format.string("mimeType") ?: return null)?.destructured ?: return null
+    if (kind != "video") return null
+    val url = format.string("url") ?: return null
+    val init = format.range("initRange") ?: return null
+    val index = format.range("indexRange") ?: return null
+    return Track(
+        url = url,
+        mimeType = "video/mp4",
+        codecs = codecs,
+        bitrate = format.long("bitrate")?.toInt() ?: format.long("averageBitrate")?.toInt() ?: 0,
+        init = init,
+        index = index,
+        width = format.long("width")?.toInt() ?: 0,
+        height = format.long("height")?.toInt() ?: 0,
+        fps = format.long("fps")?.toInt() ?: 0,
+        hdr = isHdr(codecs),
+    )
+}
+
+/** AAC, in the original language if the video has dubs, without dynamic range compression. */
+private fun chooseAudioFormat(formats: List<JsonObject>): Track? =
+    formats
+        .filter { f -> f["isDrc"]?.let { (it as? JsonPrimitive)?.booleanOrNull } != true }
+        .filter { f -> f.string("xtags")?.contains("drc=1") != true }
+        .mapNotNull { f ->
+            val (kind, codecs) = MIME.find(f.string("mimeType") ?: return@mapNotNull null)?.destructured ?: return@mapNotNull null
+            if (kind != "audio" || !codecs.startsWith("mp4a.40.2")) return@mapNotNull null
+            val url = f.string("url") ?: return@mapNotNull null
+            val track = Track(
+                url = url,
+                mimeType = "audio/mp4",
+                codecs = codecs,
+                bitrate = f.long("bitrate")?.toInt() ?: f.long("averageBitrate")?.toInt() ?: 0,
+                init = f.range("initRange") ?: return@mapNotNull null,
+                index = f.range("indexRange") ?: return@mapNotNull null,
+                sampleRate = f.string("audioSampleRate")?.toIntOrNull() ?: 0,
+                channels = f.long("audioChannels")?.toInt()?.takeIf { it > 0 } ?: 2,
+            )
+            val original = ((f["audioTrack"] as? JsonObject)?.get("audioIsDefault") as? JsonPrimitive)?.booleanOrNull
+            Triple(track, original != false, f.long("averageBitrate") ?: track.bitrate.toLong())
+        }
+        .sortedWith(compareByDescending<Triple<Track, Boolean, Long>> { it.second }.thenByDescending { it.third })
+        .firstOrNull()?.first
