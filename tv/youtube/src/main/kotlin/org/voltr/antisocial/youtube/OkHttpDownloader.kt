@@ -25,15 +25,20 @@ internal class OkHttpDownloader(
             builder.removeHeader(name)
             values.forEach { builder.addHeader(name, it) }
         }
+        val started = System.nanoTime()
         client.newCall(builder.build()).execute().use { response ->
+            val headersMs = (System.nanoTime() - started) / 1_000_000
             if (response.code == 429) {
                 throw ReCaptchaException("YouTube is asking for a captcha", request.url())
             }
+            val text = response.body.string()
+            Timing.log("newpipe ${request.httpMethod()} ${java.net.URI(request.url()).path}: headers $headersMs ms, " +
+                "body ${(System.nanoTime() - started) / 1_000_000} ms, ${text.length} chars")
             return Response(
                 response.code,
                 response.message,
                 response.headers.toMultimap(),
-                response.body.string(),
+                text,
                 response.request.url.toString(),
             )
         }

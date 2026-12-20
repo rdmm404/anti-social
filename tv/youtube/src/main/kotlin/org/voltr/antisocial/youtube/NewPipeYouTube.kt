@@ -98,6 +98,7 @@ class NewPipeYouTube(
     private suspend fun unscramble(urls: List<String>): Map<String, String> {
         val challenges = urls.mapNotNull { N_PARAM.find(it)?.groupValues?.get(1) }.distinct()
         if (challenges.isEmpty()) return urls.associateWith { it }
+        Timing.log("unscramble: ${urls.size} urls, ${challenges.size} distinct n")
         val answers = try {
             solver.solve(tv.get().playerUrl, challenges)
         } catch (e: SolverError) {
@@ -112,7 +113,9 @@ class NewPipeYouTube(
         initialize()
     }
 
-    override suspend fun search(query: String): List<Video> = extract {
+    override suspend fun search(query: String): List<Video> = Timing.timedSuspend("search (total)") { searchTimed(query) }
+
+    private suspend fun searchTimed(query: String): List<Video> = extract {
         val handler = ServiceList.YouTube.searchQHFactory.fromQuery(
             query.take(200),
             listOf(YoutubeSearchQueryHandlerFactory.VIDEOS),
@@ -120,7 +123,7 @@ class NewPipeYouTube(
         )
         val extractor = ServiceList.YouTube.getSearchExtractor(handler).apply {
             forceLocalization(ORIGINAL_TITLES)
-            fetchPage()
+            Timing.timed("search fetchPage") { fetchPage() }
         }
         SearchInfo.getInfo(extractor).relatedItems.toVideos().take(SEARCH_RESULTS)
     }
@@ -143,13 +146,15 @@ class NewPipeYouTube(
         ChannelPage(id, info.name, tab.relatedItems.toVideos(fallbackChannel = info.name, fallbackChannelId = channelIdOf(info.url)))
     }
 
-    override suspend fun streams(videoId: String): Streams = extract {
+    override suspend fun streams(videoId: String): Streams = Timing.timedSuspend("streams (total)") { streamsTimed(videoId) }
+
+    private suspend fun streamsTimed(videoId: String): Streams = extract {
         if (!VIDEO_ID.matches(videoId)) throw YouTubeError("Not a video id.")
         // /player has the streams but no title or channel for the signed-in TV client; /next has them.
         val (played, next) = coroutineScope {
             val next = async {
                 try {
-                    parseNext(nextRequests.fetch(videoId))
+                    Timing.timedSuspend("/next") { parseNext(nextRequests.fetch(videoId)) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -158,7 +163,7 @@ class NewPipeYouTube(
                 }
             }
             val played = try {
-                lookup.firstPlayable(videoId)
+                Timing.timedSuspend("lookup.firstPlayable (all clients)") { lookup.firstPlayable(videoId) }
             } catch (e: NoPlayableClient) {
                 LOG.warning("No YouTube client played $videoId: ${e.failures.joinToString("; ")}")
                 throw YouTubeError(e.message, e)
@@ -175,7 +180,7 @@ class NewPipeYouTube(
         if (chosen.isEmpty() || audio == null) throw YouTubeError("No playable format for this video.")
 
         // The streams' `n` parameter is scrambled; unscrambled they download at full speed.
-        val solved = unscramble(chosen.map { it.url } + audio.url)
+        val solved = Timing.timedSuspend("unscramble (total)") { unscramble(chosen.map { it.url } + audio.url) }
         fun fast(url: String) = solved.getValue(url)
         Streams(
             details = details.copy(title = cleanTitle(details.title)),
@@ -224,7 +229,7 @@ class NewPipeYouTube(
         val request = okhttp3.Request.Builder().url(url).header("User-Agent", org.voltr.antisocial.core.TV_PAGE_USER_AGENT).build()
         return playerHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            response.body.string()
+            response.body.string().also { Timing.log("fetchText ${url.substringBefore('?').takeLast(40)}: ${it.length} chars") }
         }
     }
 

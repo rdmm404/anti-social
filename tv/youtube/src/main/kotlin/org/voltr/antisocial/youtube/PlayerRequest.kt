@@ -33,9 +33,11 @@ internal class TvContext(
     private var cachedAt = 0L
 
     suspend fun get(): Info = lock.withLock {
-        cached?.takeIf { now() - cachedAt < TTL_MILLIS }?.let { return it }
-        val page = auth.tvPage()
-        val info = Info(page.visitorData, auth.signatureTimestamp(page), page.playerUrl)
+        cached?.takeIf { now() - cachedAt < TTL_MILLIS }?.let { Timing.log("tv info: cached"); return it }
+        val page = Timing.timed("tv page fetch") { auth.tvPage() }
+        val info = Timing.timed("signatureTimestamp (downloads the player script)") {
+            Info(page.visitorData, auth.signatureTimestamp(page), page.playerUrl)
+        }
         cached = info
         cachedAt = now()
         info
@@ -61,11 +63,12 @@ internal class PlayerRequests(
     private val country: String = "US",
 ) {
     suspend fun fetch(client: PlayerClient, videoId: String): JsonObject {
-        val info = tv.get()
+        val info = Timing.timed("tv.get (total)") { tv.get() }
         val body = body(client, videoId, info).toString().toRequestBody(JSON)
-        var token = session.accessToken()
+        var token = Timing.timed("access token (refresh only if expired)") { session.accessToken() }
         var renewed = false
         while (true) {
+            val started = System.nanoTime()
             val request = Request.Builder()
                 .url(PLAYER_URL)
                 .post(body)
@@ -79,13 +82,16 @@ internal class PlayerRequests(
                 .header("Authorization", "Bearer $token")
                 .build()
             http.newCall(request).execute().use { response ->
+                Timing.log("/player ${client.label}: headers in ${(System.nanoTime() - started) / 1_000_000} ms, HTTP ${response.code}")
                 if (response.code == 401 && !renewed) {
                     renewed = true
                     token = session.renewNow()
                     return@use null
                 }
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                return Json.parseToJsonElement(response.body.string()).jsonObject
+                val text = response.body.string()
+                Timing.log("/player ${client.label}: body in ${(System.nanoTime() - started) / 1_000_000} ms, ${text.length} chars")
+                return Json.parseToJsonElement(text).jsonObject
             } ?: continue
         }
     }

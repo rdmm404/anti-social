@@ -89,7 +89,10 @@ fun PlayerScreen(
     onChannel: (String) -> Unit,
 ) {
     val budget = services.budget
-    val load = rememberLoad(entry, budget) { services.youtube.streams(route.id) }
+    val load = rememberLoad(entry, budget) {
+        org.voltr.antisocial.youtube.Timing.log("player screen: streams load starts")
+        services.youtube.streams(route.id).also { org.voltr.antisocial.youtube.Timing.log("player screen: streams load done") }
+    }
     var nextVideo by remember { mutableStateOf<Video?>(null) }
     LaunchedEffect(route.listId) {
         val listId = route.listId ?: return@LaunchedEffect
@@ -203,13 +206,19 @@ private fun VideoPlayer(
     }
 
     LifecycleStartEffect(video.id) {
+        val createdAt = System.nanoTime()
+        fun since() = "${(System.nanoTime() - createdAt) / 1_000_000} ms after the player was built"
         val created = buildPlayer(context, streams).apply {
+            org.voltr.antisocial.youtube.Timing.log("player built; prepare() next")
             addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() = org.voltr.antisocial.youtube.Timing.log("first frame rendered, ${since()}")
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
+                    org.voltr.antisocial.youtube.Timing.log("exo state $state (1 idle, 2 buffering, 3 ready), ${since()}")
                     buffering = state == Player.STATE_BUFFERING
                     if (duration > 0) durationMs = duration
                     if (state == Player.STATE_ENDED) {
@@ -238,7 +247,11 @@ private fun VideoPlayer(
             prepare()
         }
         player = created
-        scope.launch { checkIn() }
+        scope.launch {
+            org.voltr.antisocial.youtube.Timing.log("check-in start, ${since()}")
+            checkIn()
+            org.voltr.antisocial.youtube.Timing.log("check-in done, ${since()}")
+        }
         onStopOrDispose {
             resumeAt = created.currentPosition
             watch.stretches.observe(created.currentPosition / 1000.0, created.isPlaying)

@@ -123,7 +123,9 @@ class NSolver(
     /** The answer for each of [challenges] (`n` values), for the player at [playerUrl]. */
     fun solve(playerUrl: String, challenges: List<String>): Map<String, String> {
         if (challenges.isEmpty()) return emptyMap()
+        val solveStart = System.nanoTime()
         val output = synchronized(lock) {
+            Timing.log("n solve: waited ${(System.nanoTime() - solveStart) / 1_000_000} ms for the lock, ${challenges.size} challenges")
             try {
                 loadPlayer(playerUrl)
                 val request = buildJsonArray {
@@ -132,7 +134,9 @@ class NSolver(
                         put("challenges", JsonArray(challenges.map(::JsonPrimitive)))
                     })
                 }
-                parse(run("JSON.stringify(webSolveLoaded($request));"))
+                Timing.timed("n solve: run webSolveLoaded for ${challenges.size} challenges") {
+                    parse(run("JSON.stringify(webSolveLoaded($request));"))
+                }
             } catch (e: SolverError) {
                 dispose()
                 throw e
@@ -155,16 +159,17 @@ class NSolver(
     fun release() = synchronized(lock) { dispose() }
 
     private fun loadPlayer(playerUrl: String) {
-        if (runtime != null && loadedPlayer == playerUrl) return
+        if (runtime != null && loadedPlayer == playerUrl) { Timing.log("n solver: player already loaded"); return }
+        Timing.log("n solver: loading player (engine ${if (runtime != null) "held, other player" else "absent"})")
         dispose()
-        val fresh = runtimes.create()
+        val fresh = Timing.timed("engine create (V8.createV8Runtime)") { runtimes.create() }
         runtime = fresh
         // The libraries and the solver core: parsed once for this engine.
-        run(scripts())
+        Timing.timed("run solver libraries (scripts())") { run(scripts()) }
 
         val loadStart = System.currentTimeMillis()
-        cache.load(playerUrl)?.let { cached ->
-            if (loadSolvers(cached)) {
+        Timing.timed("cache read from disk", { s: String? -> if (s == null) "miss" else "${s.length} chars" }) { cache.load(playerUrl) }?.let { cached ->
+            if (Timing.timed("loadSolvers (cached player)") { loadSolvers(cached) }) {
                 LOG.info("Loaded the n solver's player from the cache in ${System.currentTimeMillis() - loadStart} ms")
                 loadedPlayer = playerUrl
                 return
@@ -174,10 +179,11 @@ class NSolver(
         }
 
         val started = System.currentTimeMillis()
-        val preprocessed = preprocess(fetchPlayer(playerUrl))
-        if (!loadSolvers(preprocessed)) throw SolverError("The preprocessed player doesn't load")
+        val source = Timing.timed("fetch player for solver", { s: String -> "${s.length} chars" }) { fetchPlayer(playerUrl) }
+        val preprocessed = Timing.timed("preprocess player", { s: String -> "${s.length} chars" }) { preprocess(source) }
+        if (!Timing.timed("loadSolvers (fresh player)") { loadSolvers(preprocessed) }) throw SolverError("The preprocessed player doesn't load")
         LOG.info("Prepared the n solver for a new player in ${System.currentTimeMillis() - started} ms")
-        cache.store(playerUrl, preprocessed)
+        Timing.timed("cache store to disk") { cache.store(playerUrl, preprocessed) }
         loadedPlayer = playerUrl
     }
 
@@ -233,7 +239,7 @@ class NSolver(
         val rt = runtime ?: return
         runtime = null
         try {
-            rt.close()
+            Timing.timed("engine release (close)") { rt.close() }
         } catch (e: Exception) {
             LOG.warning("Can't let go of the JS engine: ${e.message}")
         }
