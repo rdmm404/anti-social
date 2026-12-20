@@ -55,3 +55,43 @@ Search, channel pages and unscrambling the `n` parameter. Those work anonymously
 
 - The flow is unofficial, since it borrows the TV app's client ID. If Google closes it, playback stops everywhere until SmartTube, or we, find a replacement.
 - Client versions and user agents go stale every few weeks. A client that starts failing gets resynced from SmartTube, and the fallback list covers the gap meanwhile.
+
+## Slices
+
+Four slices, in order. Each ends with something that works on a real device, and each ships on its own: the library moves only after playback is signed in, and the server's library is deleted last, once nothing calls it. Prove each with the `verify-android` and `verify-desktop` skills where they apply, and ask the owner before tagging a release or touching the server.
+
+### 1. Signed-in playback on the TV and the phone
+
+- A sign-in screen in `core` and both apps: read the client ID and secret from `youtube.com/tv`, ask for a code, show it (the phone also opens the URL in a Custom Tab), poll for the token, and keep the refresh token on the device with its other settings. Refresh the access token before it expires. Android-free parts (requests, polling, token state) go in `core`, the secure storage in the apps.
+- In `youtube`, our own `/player` request, signed in, with the client list copied from SmartTube's MediaServiceCore (Samsung TV first, then TV, visionOS and the rest) and its fallback loop: try each client until one answers playable. Keep SmartTube's MIT notice with the copied lists. `visitorData` and the `signatureTimestamp` come from the `/tv` page and its player script.
+- `NewPipeYouTube.streams` stops calling `StreamInfo.getInfo`. It builds `Streams` from our response and still unscrambles the `n` parameter through NewPipeExtractor. Search, channels, comments and playlists stay on NewPipeExtractor.
+- A client without a working YouTube session shows the sign-in screen, not the player. A token removed under the Google account's devices signs the app out.
+
+Done when, on the home IP that YouTube is bot-checking, the TV and the phone sign in with a code and play a video that fails anonymously, with check-ins unchanged. The fallback loop has unit tests over canned responses for "first client unplayable, second plays" and "none play". The `-Plive` test plays a video signed in. Removing the device at myaccount.google.com puts the app back on the sign-in screen.
+
+### 2. The library from YouTube, on the TV and the phone
+
+- Read the account's subscriptions, playlists and watch history, and write subscribe and unsubscribe, playlist create, delete, add and remove, through signed-in requests as SmartTube makes them (MediaServiceCore has the calls). They sit behind `core` interfaces like the rest of what comes from YouTube, and replace the server calls in `Api`.
+- The phone's playlist import goes: saving a YouTube playlist is now YouTube's own.
+- History shows what the account watched. How much was watched stays in the ledger, and the settings page keeps its usage chart.
+- Nothing is imported from our tables. The account's own library is the starting point.
+
+Done when a channel subscribed to on the phone shows on the TV and on youtube.com, a playlist made on the TV shows on the phone, and a video watched on either shows in the account's history. The apps make no call to `/api/subscriptions` or `/api/playlists`.
+
+Open: whether YouTube records a watch without the player reporting its playback, which would mean sending the playback report URLs from `/player`. Check this before promising that history stays on.
+
+### 3. The extension uses YouTube's own library
+
+- Show YouTube's own Subscribe and Save again: remove their selectors from `css/hide.css`, and delete our `src/controls.ts`, `src/fromlist.ts` and `src/library.ts`.
+- Home reads the signed-in account's subscriptions and playlists from YouTube, same-origin from the content script, and keeps History as the ledger's usage. How is open: YouTube's internal `browse` requests, or links to YouTube's own pages.
+- A signed-out browser sees a prompt to sign in to YouTube instead of the player.
+
+Done when subscribing in the extension shows on the phone, Save adds to the account's playlist, and none of the extension's calls go to the library routes. The four recipes in `.claude/skills/verify-desktop/features/` pass, with `library.md` rewritten for YouTube's controls.
+
+### 4. Delete the server's library
+
+- Remove `server/internal/library`, its routes and the subscriptions section of the settings page. Drop `subscriptions`, `playlists` and `playlist_items` in a new migration. Don't edit the old ones.
+- Update `docs/architecture/` and the README.
+- Do it only after the TV, the phone and the extension have shipped slices 1 to 3 and the owner has moved over, since an older client would fail on the missing routes.
+
+Done when `go test ./...` passes without the package, the schema holds no library tables, and the three clients still work against the deployed server.
