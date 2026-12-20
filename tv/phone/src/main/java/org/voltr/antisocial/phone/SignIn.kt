@@ -2,6 +2,8 @@ package org.voltr.antisocial.phone
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -33,7 +35,11 @@ import kotlinx.coroutines.launch
 import org.voltr.antisocial.core.ApiError
 import org.voltr.antisocial.core.PairingStarted
 import org.voltr.antisocial.core.SignInState
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 
 sealed interface PairingState {
     data object Idle : PairingState
@@ -191,15 +197,27 @@ fun SignInScreen(services: Services) {
     }
 }
 
+/** The activation page with the code filled in: google.com/device carries `user_code` through to its form. */
+private fun activationUrl(verificationUrl: String, userCode: String): String =
+    verificationUrl + (if ('?' in verificationUrl) "&" else "?") + "user_code=" + java.net.URLEncoder.encode(userCode, "UTF-8")
+
+private fun copyCode(context: Context, userCode: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("YouTube sign-in code", userCode))
+}
+
 /**
- * Signs this phone in to YouTube with the TV code flow (ADR 0005). It shows the code, and opens
- * google.com/device as a sheet below it, where the owner is usually signed in to Google already.
- * The code is typed there; the app keeps polling and goes on by itself once it's approved.
+ * Signs this phone in to YouTube with the TV code flow (ADR 0005). It shows the code, copies it,
+ * and opens google.com/device as a sheet below it with the code already filled in, where the
+ * owner is usually signed in to Google already. Tapping the code copies it again. The app keeps
+ * polling and goes on by itself once the code is approved.
  */
 @Composable
 fun YouTubeSignInScreen(services: Services) {
     val state by services.youtubeSignIn.state.collectAsState()
     val activity = LocalContext.current as Activity
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(2_000); copied = false } }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(Unit5 * 4),
         verticalArrangement = Arrangement.spacedBy(Unit5 * 4),
@@ -214,16 +232,22 @@ fun YouTubeSignInScreen(services: Services) {
             )
             when (val current = state) {
                 is SignInState.ShowCode -> {
-                    // The sheet leaves the code on the top of the screen in view.
-                    LaunchedEffect(current.code.deviceCode) {
-                        openApprovalSheet(activity, current.code.verificationUrl, heightFraction = SHEET_FRACTION)
+                    val code = current.code
+                    val open = {
+                        // Copied first, so it can be pasted if the page didn't take the one in its address.
+                        copyCode(activity, code.userCode)
+                        openApprovalSheet(activity, activationUrl(code.verificationUrl, code.userCode), heightFraction = SHEET_FRACTION)
                     }
-                    Label("Enter this code at ${current.code.verificationUrl}:", Type.body)
-                    Label(current.code.userCode, Type.h1.copy(fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.1.em))
-                    Label("Waiting for approval…", Type.muted)
-                    ActionButton("Open the page again", {
-                        openApprovalSheet(activity, current.code.verificationUrl, heightFraction = SHEET_FRACTION)
-                    })
+                    // The sheet leaves the code at the top of the screen in view.
+                    LaunchedEffect(code.deviceCode) { open() }
+                    Label("Enter this code at ${code.verificationUrl}:", Type.body)
+                    Label(
+                        code.userCode,
+                        Type.h1.copy(fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.1.em),
+                        Modifier.clickable { copyCode(activity, code.userCode); copied = true },
+                    )
+                    Label(if (copied) "Copied" else "Tap the code to copy it. Waiting for approval…", Type.muted)
+                    ActionButton("Open the page again", open)
                 }
                 SignInState.Starting -> Label("Getting a code…", Type.muted)
                 is SignInState.Failed -> {
