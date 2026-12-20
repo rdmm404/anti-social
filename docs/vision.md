@@ -10,6 +10,8 @@ YouTube is built to keep you on it: a feed, recommendations, autoplay, Shorts, t
 
 I started it because the screen-time apps I used only count while the screen is on. Put a video on in the background, go do something else, and none of it counts against your quota. anti-social keeps you accountable with the screen off: the budget counts what plays, not what's on screen.
 
+The other reason: every blocker and alternative client I've tried puts the work on the user. NewPipe let me turn the feed off, but only after I found the setting, and there were still recommendations after every video to jump from and keep browsing. I haven't seen one place where it's all figured out for you. anti-social is meant to be that: tuned from the start so you want to use it less, with the burden on us, not you. You install it, we block the old app, and that's all you have to do.
+
 ## The problem
 
 The next video is already on screen when the urge to keep watching is strongest. So the rules are made at a calmer time and are hard to undo in the moment.
@@ -28,6 +30,7 @@ Beyond me, it's for anyone who wants to use these platforms without losing time 
 
 ## Principles
 
+- **Opinionated by default, nothing to set up.** No feed to turn off, no setting to find. It ships tuned to make you want it less, and the work of figuring that out is ours, not the user's. Blocking the app it replaces is part of the job (see milestone 4 in [the roadmap](roadmap.md)).
 - **The person being held back is the user in a weak moment, not an attacker.** Bypassing should take deliberate effort. It doesn't have to be impossible (ADR 0001, ADR 0003).
 - **The server decides how much. The client does the playing.** The server stays small and never carries video, so hosting it for many people is cheap and YouTube doesn't block it (ADR 0001).
 - **No one has to say who they are.** An account is a random ID with no email or password. Each device holds its own token. ADR 0004 meant the server to hold no readable watch history, but today it keeps one (see [server.md](architecture/server.md#data)). The server never holds a Google credential (ADR 0005).
