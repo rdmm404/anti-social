@@ -2,6 +2,8 @@ package org.voltr.antisocial.youtube
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
@@ -143,14 +145,30 @@ class NewPipeYouTube(
 
     override suspend fun streams(videoId: String): Streams = extract {
         if (!VIDEO_ID.matches(videoId)) throw YouTubeError("Not a video id.")
-        val (client, info) = try {
-            lookup.firstPlayable(videoId)
-        } catch (e: NoPlayableClient) {
-            LOG.warning("No YouTube client played $videoId: ${e.failures.joinToString("; ")}")
-            throw YouTubeError(e.message, e)
+        // /player has the streams but no title or channel for the signed-in TV client; /next has them.
+        val (played, next) = coroutineScope {
+            val next = async {
+                try {
+                    parseNext(nextRequests.fetch(videoId))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    LOG.log(Level.WARNING, "Couldn't get the details of $videoId from /next: ${e.javaClass.simpleName}: ${e.message}")
+                    null
+                }
+            }
+            val played = try {
+                lookup.firstPlayable(videoId)
+            } catch (e: NoPlayableClient) {
+                LOG.warning("No YouTube client played $videoId: ${e.failures.joinToString("; ")}")
+                throw YouTubeError(e.message, e)
+            }
+            played to next.await()
         }
+        val (client, info) = played
         if (info.live) throw YouTubeError("Live streams aren't supported.")
-        val details = info.details ?: throw YouTubeError("YouTube gave no details for this video.")
+        val details = mergeDetails(info.details, next, videoId)
+        if (details.title.isBlank()) LOG.warning("No title for $videoId from /player or /next")
 
         val chosen = chooseVideoTracks(info.video, maxHeight = if (av1) 2160 else 1080)
         val audio = info.audio
@@ -160,7 +178,7 @@ class NewPipeYouTube(
         val solved = unscramble(chosen.map { it.url } + audio.url)
         fun fast(url: String) = solved.getValue(url)
         Streams(
-            details = details.copy(id = videoId, title = cleanTitle(details.title)),
+            details = details.copy(title = cleanTitle(details.title)),
             video = chosen.map { it.copy(url = fast(it.url)) },
             audio = audio.copy(url = fast(audio.url)),
             headers = mapOf("User-Agent" to client.userAgent),
@@ -209,6 +227,8 @@ class NewPipeYouTube(
             response.body.string()
         }
     }
+
+    private val nextRequests by lazy { NextRequests(playerHttp) }
 
     private val playerHttp = okhttp3.OkHttpClient.Builder()
         .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
