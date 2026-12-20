@@ -14,6 +14,10 @@ YouTube bot-checks anonymous requests from the home IP, so playback fails. Signe
 
 Four slices: signed-in playback on the TV and phone, the library from YouTube on the TV and phone, the extension on YouTube's own library, and deleting the server's library. See [plans/youtube-sign-in.md](plans/youtube-sign-in.md).
 
+## Then: the server on Cloud Run, still one user
+
+Right after the sign-in work. Move the server off the homelab to Cloud Run with Neon and Cloudflare in front, everything in Terraform, so nothing depends on Tailscale. It's independent of the sign-in work: under ADR 0005 the server never talks to YouTube, so its IP doesn't matter for the bot check. Done when the apps and the extension work against the public URL with Tailscale off. See milestone 6 in [plans/hosting.md](plans/hosting.md).
+
 ## Milestone 4: blocking, updates and SponsorBlock
 
 Phone blocking (Open by default, an accessibility service, a setup screen), Fire TV blocking as far as Fire OS allows, an in-app updater, and SponsorBlock skips on the phone and TV. See [plans/blocking-and-sponsorblock.md](plans/blocking-and-sponsorblock.md).
@@ -24,9 +28,9 @@ The extension's part is installing it properly: an unlisted Web Store listing, a
 
 A week of daily use, a decision on short videos outside a session, and then the Python server and `src/anti_social/` go. See [plans/hosting.md](plans/hosting.md).
 
-## Milestones 6 to 8: public, multi-user, shared
+## Milestones 7 and 8: multi-user, shared
 
-Cloud Run, Neon and Cloudflare with everything in Terraform. Then account creation and recovery, the readable-history decision, self-hosting docs, and a public Web Store listing. Then sharing it. See [plans/hosting.md](plans/hosting.md).
+Account creation and recovery, the readable-history decision, self-hosting docs, and a public Web Store listing. Then sharing it. See [plans/hosting.md](plans/hosting.md).
 
 ## Smaller things, not scheduled
 

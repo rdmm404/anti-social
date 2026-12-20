@@ -12,6 +12,8 @@ Done when a week of daily use finds nothing that makes me stop using it, and the
 
 ## 6. Public deployment, still one user
 
+Done right after the YouTube sign-in work, ahead of milestones 4 and 5 (see the roadmap).
+
 - Move the server to Cloud Run so nothing depends on Tailscale.
 - Neon Postgres on the free tier, in the same region as the server. Check its compute-hour limits against check-ins every 15 seconds while something plays.
 - Rate limits, and Cloudflare in front.
