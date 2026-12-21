@@ -53,7 +53,7 @@ cd tv
 ./gradlew :phone:assembleRelease         # the phone app
 ```
 
-Add `-PantiSocialServer=http://10.0.2.2:8080` to point a build at a local server (that address is the host, from the emulator). Debug builds can carry a token with `-PantiSocialToken=...` so a test device skips pairing, and the phone can install beside the release as "anti-social dev" with `-PantiSocialIdSuffix=.dev`. Release builds never carry a token, because they're published.
+Add `-PantiSocialServer=http://10.0.2.2:8080` to point a build at a local server (that address is the host, from the emulator). Debug builds can carry a token with `-PantiSocialToken=...` so a test device skips pairing, and install beside the release as "anti-social dev" (the `.dev` application ID suffix). Release builds never carry a token, because they're published.
 
 ```sh
 adb connect <tv-ip>:5555

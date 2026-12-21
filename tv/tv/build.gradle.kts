@@ -11,9 +11,9 @@ val server = providers.gradleProperty("antiSocialServer")
 // Debug builds can carry a device token so the emulator skips signing in: -PantiSocialToken=...
 // Release builds never do, because the APK is published.
 val debugToken = providers.gradleProperty("antiSocialToken").getOrElse("")
-// A debug build can install beside the released app instead of replacing it, as its own app with
-// its own pairing: -PantiSocialIdSuffix=.dev
-val idSuffix = providers.gradleProperty("antiSocialIdSuffix").getOrElse("")
+// A debug build installs beside the released app, as its own app with its own pairing, so a
+// plain assembleDebug can't touch the released one. -PantiSocialIdSuffix= (empty) replaces it.
+val idSuffix = providers.gradleProperty("antiSocialIdSuffix").getOrElse(".dev")
 
 android {
     namespace = "org.voltr.antisocial.tv"

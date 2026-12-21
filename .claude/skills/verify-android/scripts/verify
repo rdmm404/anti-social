@@ -98,25 +98,27 @@ device() {
 }
 
 install() {
-  local app=${1:-} mode=paired suffix=
-  [[ $app = tv || $app = phone ]] || die "usage: verify install <tv|phone> [--signed-in] [--beside]"
+  local app=${1:-} mode=paired clean=
+  [[ $app = tv || $app = phone ]] || die "usage: verify install <tv|phone> [--signed-in] [--clean]"
   [ -d "$REPO/tv/$app" ] || die "the $app module doesn't exist yet (tv/$app)"
   shift
   for flag in "$@"; do
     case "$flag" in
       --signed-in) mode=--signed-in ;;
-      # Its own app (…phone.dev) beside the released one, which stays installed and paired.
-      --beside) [ "$app" = phone ] || die "--beside is for the phone app"; suffix=.dev ;;
-      *) die "usage: verify install <tv|phone> [--signed-in] [--beside]" ;;
+      # Uninstall first: a fresh app, signed out of the server and of YouTube.
+      --clean) clean=1 ;;
+      *) die "usage: verify install <tv|phone> [--signed-in] [--clean]" ;;
     esac
   done
   local args=(-PantiSocialServer="$(state server_url)")
   [ "$mode" = --signed-in ] && args+=(-PantiSocialToken="$(state token)")
-  [ -n "$suffix" ] && args+=(-PantiSocialIdSuffix="$suffix")
+  # The debug suffix, always: this script never touches the released app's ids.
+  args+=(-PantiSocialIdSuffix=.dev)
+  local pkg=org.voltr.antisocial.$app.dev
   (cd "$REPO/tv" && mise exec -- ./gradlew -q ":$app:assembleDebug" "${args[@]}")
-  local pkg=org.voltr.antisocial.$app$suffix
-  adbd uninstall "$pkg" >/dev/null 2>&1 || true
-  adbd install "$REPO/tv/$app/build/outputs/apk/debug/$app-debug.apk" >/dev/null
+  [ -n "$clean" ] && { adbd uninstall "$pkg" >/dev/null 2>&1 || true; }
+  # -r keeps the app's data, so the YouTube sign-in survives a reinstall.
+  adbd install -r "$REPO/tv/$app/build/outputs/apk/debug/$app-debug.apk" >/dev/null
   echo "$pkg" >"$(run_dir)/package"
   adbd shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   echo "installed and launched $pkg ($mode)"

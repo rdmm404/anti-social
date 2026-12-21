@@ -30,8 +30,8 @@ What only the phone app does: it opens YouTube links and shared text, shows a vi
 
 Preconditions: `$V install phone --signed-in`. For the gate checks, no open session.
 
-- **Link.** `adb shell am start -a android.intent.action.VIEW -d 'https://youtube.com/shorts/<id>' org.voltr.antisocial.phone`. Shows `Waiting for a session` over the video page.
-- **Share.** `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'Look https://youtu.be/<id>?t=60'" org.voltr.antisocial.phone`. Pick a session; `dumpsys media_session` shows a position just past 60000.
+- **Link.** `adb shell am start -a android.intent.action.VIEW -d 'https://youtube.com/shorts/<id>' org.voltr.antisocial.phone.dev`. Shows `Waiting for a session` over the video page.
+- **Share.** `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'Look https://youtu.be/<id>?t=60'" org.voltr.antisocial.phone.dev`. Pick a session; `dumpsys media_session` shows a position just past 60000.
 - **Description.** `$V tap-text 'show\|\|'` beside Description, scroll, screenshot, tap a timestamp by coordinates. The position jumps to it.
 - **Playlists.** "+ playlist", type a name, `Create and add`. `$V sql "select p.name, i.video_id from playlists p join playlist_items i on i.playlist_id=p.id"`.
 - **Import.** VIEW a `https://www.youtube.com/playlist?list=<id>` link: the playlists tab opens with it prefilled. `Import`; the page reads `Imported "<name>" with N videos.` and the list shows it. Count `playlist_items` for the new id.

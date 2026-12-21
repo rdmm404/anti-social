@@ -64,7 +64,7 @@ The price is that dates arrive in Zulu. `agoText` writes "3 weeks ago" from the 
 
 ## Building and releasing
 
-The README has the commands. Debug builds can carry a device token (`-PantiSocialToken`) so a test device skips pairing, and can install beside the release as "anti-social dev" (`-PantiSocialIdSuffix=.dev`). Release builds never carry a token. The server URL is baked in (`-PantiSocialServer`, default `https://api.yt.nautilus.voltr.org`), and cleartext is allowed only for `http://` servers.
+The README has the commands. Debug builds can carry a device token (`-PantiSocialToken`) so a test device skips pairing, and install beside the release as "anti-social dev", with the `.dev` application ID suffix (`-PantiSocialIdSuffix` overrides it). Release builds never carry a token. The server URL is baked in (`-PantiSocialServer`, default `https://api.yt.nautilus.voltr.org`), and cleartext is allowed only for `http://` servers.
 
 - `.github/workflows/tv-release.yml` builds on a `tv-v*` tag and attaches `anti-social-tv.apk`. `phone-release.yml` does the same for `phone-v*` and `anti-social-phone.apk`. Both run the core, youtube and unit tests first, and sign with one keystore from the repo secrets, which must stay the same key or the device refuses the update.
 - A release build can't update a debug build, because the keys differ. Uninstall first.

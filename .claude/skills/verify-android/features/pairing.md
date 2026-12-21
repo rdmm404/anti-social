@@ -20,18 +20,18 @@ An unpaired app can't do anything until a signed-in device approves it. The TV s
 
 Preconditions:
 
-- `$V install tv` (unpaired). Doctor is ready.
+- `$V install tv --clean` (unpaired). Doctor is ready.
 
 - **Code shown.** Run `$V wait-text '[A-Z0-9]{4}-[A-Z0-9]{4}' 60`, then `$V shot pairing-code`. It prints the code. The server log shows `POST path=/api/pairings status=201`.
 - **Approve.** With `export AGENT_BROWSER_SESSION=verify-android` and `ab() { mise exec node@26.7.0 -- agent-browser "$@"; }`, run `ab open "$($V url)/pair?code=<code>"`, then `ab snapshot -i`. A signed-out browser shows heading `Sign in` with textbox `Token`. Fill it with `$V token` and click `Sign in`. The page becomes `Pair a device` with the code prefilled. Click `Approve`. The body reads `<device> is paired. It signs in within a few seconds.` Save `ab screenshot .verify/current/shots/pair-approved.png`.
 - **Claim.** Run `$V wait-text 'How many videos\?' 30`, then `$V shot paired-home`. The log shows `POST path=/api/pairings/claim status=200` followed by `GET /api/status 200`.
 - **Device row.** Run `$V evidence pairing "select name, created_at from devices order by created_at"`. It lists `configured`, `Browser` (the approving browser) and the device's model name (`AOSP TV on x86` on the emulator).
 
-- **Phone.** `$V install phone` (unpaired), `$V tap-text 'Pair\|\|'`. The sheet opens Chrome on `/pair?code=…`. On a fresh emulator, Chrome's first run asks first: tap `Use without an account`. Signed out, the sheet shows `Sign in`: tap the Token field (about 540,1088 on 1080x2400), `adb shell input text "$($V token)"`, tap `Sign in` (about 220,1223), then `$V tap-text 'Approve\|\|'`. Within a few seconds the app is in front at the session picker. The device row is `sdk_gphone64_x86_64`.
+- **Phone.** `$V install phone --clean` (unpaired), `$V tap-text 'Pair\|\|'`. The sheet opens Chrome on `/pair?code=…`. On a fresh emulator, Chrome's first run asks first: tap `Use without an account`. Signed out, the sheet shows `Sign in`: tap the Token field (about 540,1088 on 1080x2400), `adb shell input text "$($V token)"`, tap `Sign in` (about 220,1223), then `$V tap-text 'Approve\|\|'`. Within a few seconds the app is in front at the session picker. The device row is `sdk_gphone64_x86_64`.
 
 ## Gotchas
 
-- The phone must not open the approval page as a full-screen tab. Behind one, Android 14+ freezes the app (logcat `freezing org.voltr.antisocial.phone`), so it stops polling, and Android 15 blocks it from bringing itself back. The partial tab keeps it visible.
+- The phone must not open the approval page as a full-screen tab. Behind one, Android 14+ freezes the app (logcat `freezing org.voltr.antisocial.phone.dev`), so it stops polling, and Android 15 blocks it from bringing itself back. The partial tab keeps it visible.
 - `$V ui` on the sign-in page prints the run's token. It's the throwaway run token; never paste production output.
 
 - A code is valid for 10 minutes. Approve within that window, or the TV fetches a new code and the old one fails.
