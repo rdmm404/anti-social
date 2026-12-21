@@ -44,7 +44,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp tv/phone/build/outputs/apk/release/phone-release.apk anti-social-phone.apk
-          # A tag with a hyphen (phone-v0.2.0-beta.1) is a pre-release, so .../releases/latest skips it.
-          pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          # A version with a hyphen (phone-v0.2.0-beta.1) is a pre-release, so .../releases/latest skips it.
+          version=${GITHUB_REF_NAME#phone-v}
+          pre=""; case "$version" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" anti-social-phone.apk $pre \
             --title "Phone app ${GITHUB_REF_NAME#phone-v}" --generate-notes
