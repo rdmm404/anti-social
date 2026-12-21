@@ -14,7 +14,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.voltr.antisocial.core.YouTubeAuth
 import org.voltr.antisocial.core.YouTubeSession
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.jsonObject
 
 /* The request's shape is SmartTube's (MediaServiceCore, MIT, copyright (c) 2020-present yuliskov). */
@@ -24,6 +23,7 @@ private const val PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prett
 /** What the TV page says, for all clients: who to speak as, and the player script's timestamp. */
 internal class TvContext(
     private val auth: YouTubeAuth,
+    private val scripts: PlayerScripts,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     data class Info(val visitorData: String, val signatureTimestamp: Int, val playerUrl: String = "")
@@ -35,9 +35,7 @@ internal class TvContext(
     suspend fun get(): Info = lock.withLock {
         cached?.takeIf { now() - cachedAt < TTL_MILLIS }?.let { Timing.log("tv info: cached"); return it }
         val page = Timing.timed("tv page fetch") { auth.tvPage() }
-        val info = Timing.timed("signatureTimestamp (downloads the player script)") {
-            Info(page.visitorData, auth.signatureTimestamp(page), page.playerUrl)
-        }
+        val info = Info(page.visitorData, scripts.timestamp(page.playerUrl), page.playerUrl)
         cached = info
         cachedAt = now()
         info
@@ -55,10 +53,7 @@ internal class TvContext(
 internal class PlayerRequests(
     private val session: YouTubeSession,
     private val tv: TvContext,
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build(),
+    private val http: OkHttpClient,
     private val language: String = "en",
     private val country: String = "US",
 ) {

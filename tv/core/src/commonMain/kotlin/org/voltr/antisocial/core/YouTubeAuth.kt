@@ -104,6 +104,11 @@ private val SIGNATURE_TIMESTAMP = Regex("""(?:signatureTimestamp|sts)\s*:\s*(\d{
 
 private val lenient = Json { ignoreUnknownKeys = true }
 
+/** The number YouTube's player script checks stream URLs against (`signatureTimestamp`). */
+fun signatureTimestampIn(playerScript: String): Int =
+    SIGNATURE_TIMESTAMP.find(playerScript)?.groupValues?.get(1)?.toIntOrNull()
+        ?: throw YouTubeSignInError("YouTube's TV player script has changed: no signature timestamp.")
+
 /** The requests of the TV sign-in, one call each. [YouTubeSession] and [YouTubeSignInFlow] drive them. */
 class YouTubeAuth(private val http: HttpClient = defaultHttpClient()) {
 
@@ -144,13 +149,6 @@ class YouTubeAuth(private val http: HttpClient = defaultHttpClient()) {
             intervalSeconds = reply["interval"]?.jsonPrimitive?.intOrNull ?: 5,
             expiresInSeconds = reply["expires_in"]?.jsonPrimitive?.intOrNull ?: 1800,
         )
-    }
-
-    /** The number YouTube's player script checks stream URLs against (`signatureTimestamp`). */
-    suspend fun signatureTimestamp(page: TvPage): Int {
-        val script = getText(page.playerUrl)
-        return SIGNATURE_TIMESTAMP.find(script)?.groupValues?.get(1)?.toIntOrNull()
-            ?: throw YouTubeSignInError("YouTube's TV player script has changed: no signature timestamp.")
     }
 
     /** One look at whether the owner has approved [code] yet. */

@@ -175,7 +175,8 @@ class PlayerBodyTest {
                 override fun save(login: org.voltr.antisocial.core.YouTubeLogin) = Unit
                 override fun clear() = Unit
             }),
-            tv = TvContext(org.voltr.antisocial.core.YouTubeAuth()),
+            tv = TvContext(org.voltr.antisocial.core.YouTubeAuth(), PlayerScripts(java.io.File("unused")) { error("no download") }),
+            http = okhttp3.OkHttpClient(),
         ).body(PlayerClients.TV_SAMSUNG, "abcdefghijk", TvContext.Info("visitor==", 20448))
         val client = body["context"]!!.jsonObject["client"]!!.jsonObject
         assertEquals("\"TVHTML5\"", client["clientName"].toString())

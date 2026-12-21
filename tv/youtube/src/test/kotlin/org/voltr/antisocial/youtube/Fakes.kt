@@ -1,0 +1,128 @@
+package org.voltr.antisocial.youtube
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.voltr.antisocial.core.LoginStore
+import org.voltr.antisocial.core.Tokens
+import org.voltr.antisocial.core.YouTubeAuth
+import org.voltr.antisocial.core.YouTubeLogin
+import org.voltr.antisocial.core.YouTubeSession
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** An engine that knows just enough of the solver's scripts to answer them. */
+internal class FakeJs : JsRuntimeFactory {
+    /** How often a player was parsed. */
+    @Volatile var preparations = 0
+    @Volatile var engines = 0
+    @Volatile var closed = 0
+    /** Holds a preparation until counted down. */
+    var preparing = CountDownLatch(0)
+    val preparationStarted = CountDownLatch(1)
+    /** Every thread an engine was used from, and the priority it parsed a player at. */
+    val threads = CopyOnWriteArrayList<Thread>()
+
+    override fun create(): JsRuntime {
+        engines++
+        threads += Thread.currentThread()
+        return object : JsRuntime {
+            override fun execute(script: String): String {
+                threads += Thread.currentThread()
+                if (script.trimStart().startsWith("var webPreprocessedPlayer;")) {
+                    preparations++
+                    preparationStarted.countDown()
+                    check(preparing.await(10, TimeUnit.SECONDS))
+                    return """{"type":"result"}"""
+                }
+                if (script.startsWith("JSON.stringify(webSolveLoaded(")) {
+                    val asked = Regex(""""challenges":\[(.*?)]""").find(script)!!.groupValues[1]
+                    val answers = asked.split(",").joinToString(",") { "$it:${it.dropLast(1)}-solved\"" }
+                    return """{"type":"result","responses":[{"type":"result","data":{$answers}}]}"""
+                }
+                return ""
+            }
+            override fun setGlobal(name: String, value: String) = Unit
+            override fun takeGlobal(name: String) = "preprocessed"
+            override fun clearGlobal(name: String) = Unit
+            override fun close() {
+                threads += Thread.currentThread()
+                closed++
+            }
+        }
+    }
+}
+
+private const val PLAYER = """{
+  "playabilityStatus": {"status": "OK"},
+  "videoDetails": {"videoId": "abcdefghijk", "channelId": "UCplayer", "lengthSeconds": "61"},
+  "streamingData": {"adaptiveFormats": [
+    {"mimeType": "video/mp4; codecs=\"avc1.640028\"", "url": "https://v.example/video?n=scrambled", "height": 1080,
+     "initRange": {"start": "0", "end": "1"}, "indexRange": {"start": "2", "end": "3"}},
+    {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "url": "https://v.example/audio?n=scrambled",
+     "initRange": {"start": "0", "end": "1"}, "indexRange": {"start": "2", "end": "3"}}
+  ]}
+}"""
+
+private const val NEXT = """{"contents": {"twoColumnWatchNextResults": {"results": {"results": {"contents": [
+  {"videoPrimaryInfoRenderer": {"title": {"simpleText": "A title"}}},
+  {"videoSecondaryInfoRenderer": {"owner": {"videoOwnerRenderer": {"title": {"runs": [{"text": "A channel"}]}}},
+    "attributedDescription": {"content": "A description"}}}
+]}}}}}"""
+
+/** YouTube, as far as opening a video goes: the TV page, the player script, /player and /next. */
+internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").toFile()) {
+    @Volatile var player = "one"
+    @Volatile var nextFails = false
+    /** Holds /next until counted down. */
+    var next = CountDownLatch(0)
+    val asked = CopyOnWriteArrayList<String>()
+    val js = FakeJs()
+
+    fun count(path: String) = asked.count { it == path }
+    fun downloads() = asked.count { "/s/player/" in it }
+
+    private val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+        val url = chain.request().url.encodedPath
+        asked += url
+        var code = 200
+        val body = when {
+            "/s/player/" in url -> "var a={signatureTimestamp:20448}"
+            url.endsWith("/player") -> PLAYER
+            url.endsWith("/next") -> {
+                check(next.await(10, TimeUnit.SECONDS))
+                if (nextFails) code = 500
+                NEXT
+            }
+            else -> error("unexpected $url")
+        }
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
+            .body(body.toResponseBody("application/json".toMediaType())).build()
+    }).build()
+
+    private val auth = YouTubeAuth(HttpClient(MockEngine {
+        asked += "/tv"
+        respond("""<script>{"player_url":"/s/player/$player/tv.js","visitorData":"v"}</script>""")
+    }))
+
+    var signedIn = true
+
+    /** A new one over the same folder is the app restarted. */
+    fun app(): NewPipeYouTube {
+        val store = object : LoginStore {
+            override fun load() = YouTubeLogin("id", "secret", Tokens("access", "refresh", Long.MAX_VALUE)).takeIf { signedIn }
+            override fun save(login: YouTubeLogin) = Unit
+            override fun clear() = Unit
+        }
+        return NewPipeYouTube(false, YouTubeSession(store, auth), auth, js, dir, http)
+    }
+}

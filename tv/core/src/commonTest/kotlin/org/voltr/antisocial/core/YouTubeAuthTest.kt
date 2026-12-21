@@ -64,9 +64,9 @@ Zb:"s3cr3t"},b:{clientId:"999-other.apps.googleusercontent.com",Zb:"wrong"}"""
     }
 
     @Test
-    fun `the signature timestamp is read from the player script`() = runTest {
-        val auth = YouTubeAuth(Server(OK to """var a={signatureTimestamp:20448,x:1}""").http)
-        assertEquals(20448, auth.signatureTimestamp(TvPage("https://www.youtube.com/p.js", "v", null)))
+    fun `the signature timestamp is read from the player script`() {
+        assertEquals(20448, signatureTimestampIn("""var a={signatureTimestamp:20448,x:1}"""))
+        assertFailsWith<YouTubeSignInError> { signatureTimestampIn("var a={}") }
     }
 }
 

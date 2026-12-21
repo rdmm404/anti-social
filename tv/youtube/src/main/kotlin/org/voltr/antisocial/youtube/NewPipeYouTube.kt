@@ -72,7 +72,7 @@ private val ORIGINAL_TITLES = Localization("zu")
  * YouTube through NewPipeExtractor, which tracks YouTube's changes the way yt-dlp does.
  * Everything that knows how YouTube works lives in this module, so it's fixed in one place.
  */
-class NewPipeYouTube(
+class NewPipeYouTube internal constructor(
     /** Whether the device decodes AV1 in hardware. Without it, nothing above 1080p is offered. */
     private val av1: Boolean,
     /** The device's YouTube sign-in, which stream lookups are made with (ADR 0005). */
@@ -82,17 +82,19 @@ class NewPipeYouTube(
     js: JsRuntimeFactory,
     /** Where the solver keeps the player it prepared, so it's parsed once and not at each start. */
     solverDir: File,
+    /** For /player, /next and the player script. */
+    private val playerHttp: okhttp3.OkHttpClient,
 ) : YouTube {
-    private val tv = TvContext(auth)
+    constructor(av1: Boolean, session: YouTubeSession, auth: YouTubeAuth = YouTubeAuth(), js: JsRuntimeFactory, solverDir: File) :
+        this(av1, session, auth, js, solverDir, defaultPlayerHttp())
+
+    private val scripts = PlayerScripts(solverDir, ::fetchText)
+    private val tv = TvContext(auth, scripts)
     private val lookup = PlayerLookup(
         PlayerClients.ORDER,
-        PlayerRequests(session, tv).let { requests -> { client, id -> requests.fetch(client, id) } },
+        PlayerRequests(session, tv, playerHttp).let { requests -> { client, id -> requests.fetch(client, id) } },
     )
-    private val solver = NSolver(
-        js,
-        SolverCache(solverDir),
-        fetchPlayer = { url -> fetchText(url) },
-    )
+    private val solver = NSolver(js, SolverCache(solverDir), fetchPlayer = scripts::source)
 
     /** [urls] with their `n` parameter unscrambled by the TV player's solver, which they were made for. */
     private suspend fun unscramble(urls: List<String>): Map<String, String> {
@@ -103,6 +105,8 @@ class NewPipeYouTube(
             solver.solve(tv.get().playerUrl, challenges)
         } catch (e: SolverError) {
             throw YouTubeError("Couldn't unscramble YouTube's stream addresses.", e)
+        } finally {
+            scripts.drop()
         }
         return urls.associateWith { url ->
             N_PARAM.find(url)?.let { m -> url.replaceRange(m.groups[1]!!.range, answers.getValue(m.groupValues[1])) } ?: url
@@ -235,11 +239,6 @@ class NewPipeYouTube(
 
     private val nextRequests by lazy { NextRequests(playerHttp) }
 
-    private val playerHttp = okhttp3.OkHttpClient.Builder()
-        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
-        .build()
-
     private suspend fun <T> extract(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         try {
             block()
@@ -277,6 +276,11 @@ class NewPipeYouTube(
     }
 
     companion object {
+        private fun defaultPlayerHttp() = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+
         @Volatile private var initialized = false
 
         private fun initialize() {
