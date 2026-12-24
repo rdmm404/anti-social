@@ -79,12 +79,28 @@ class NSolverTest {
         val fetches = mutableListOf<String>()
         val solver = solver(dir, fetches)
         try {
-            val answers = solver.solve(PLAYER_URL, listOf("5cNpZqIJ7ixNqU68Y7S", "abcdefghijklmnopqrs"))
+            val answers = solver.solve(PLAYER_URL, listOf("5cNpZqIJ7ixNqU68Y7S", "abcdefghijklmnopqrs")).n
             assertEquals("9O4YqcETu1WXuhuuv", answers["5cNpZqIJ7ixNqU68Y7S"])
             assertTrue(answers.getValue("abcdefghijklmnopqrs").isNotEmpty())
             // The player is fetched and parsed once; the next video reuses the loaded engine.
             solver.solve(PLAYER_URL, listOf("5cNpZqIJ7ixNqU68Y7S"))
             assertEquals(listOf(PLAYER_URL), fetches)
+        } finally {
+            solver.release()
+        }
+    }
+
+    @Test
+    fun `a signature and an n value are solved in one call`() {
+        assumeTrue("needs node", nodeAvailable())
+        val solver = solver(Files.createTempDirectory("nsolver").toFile(), mutableListOf())
+        try {
+            val s = (('a'..'z') + ('A'..'Z') + ('0'..'9')).joinToString("").repeat(2).take(106)
+            val solved = solver.solve(PLAYER_URL, listOf("5cNpZqIJ7ixNqU68Y7S"), listOf(s))
+            assertEquals("9O4YqcETu1WXuhuuv", solved.n["5cNpZqIJ7ixNqU68Y7S"])
+            // A signature is the input's characters, reordered and with a few cut off.
+            val signature = solved.sig.getValue(s)
+            assertTrue(signature != s && signature.length in 80..106 && signature.all { it in s }, signature)
         } finally {
             solver.release()
         }
@@ -101,7 +117,7 @@ class NSolverTest {
         val second = mutableListOf<String>()
         val restarted = solver(dir, second)
         try {
-            assertEquals("9O4YqcETu1WXuhuuv", restarted.solve(PLAYER_URL, listOf("5cNpZqIJ7ixNqU68Y7S"))["5cNpZqIJ7ixNqU68Y7S"])
+            assertEquals("9O4YqcETu1WXuhuuv", restarted.solve(PLAYER_URL, listOf("5cNpZqIJ7ixNqU68Y7S")).n["5cNpZqIJ7ixNqU68Y7S"])
             assertTrue(second.isEmpty(), "fetched the player again: $second")
         } finally {
             restarted.release()

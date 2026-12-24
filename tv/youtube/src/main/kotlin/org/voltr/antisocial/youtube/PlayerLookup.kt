@@ -10,6 +10,7 @@ import org.voltr.antisocial.core.NotSignedIn
 import org.voltr.antisocial.core.Track
 import org.voltr.antisocial.core.VideoDetails
 import java.io.IOException
+import java.net.URLDecoder
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -23,7 +24,7 @@ internal data class PlayerInfo(
     val reason: String?,
     val details: VideoDetails?,
     val live: Boolean,
-    /** Every video-only MP4 with a plain URL and ranges. Not yet narrowed to one per height. */
+    /** Every video-only MP4 with an address and ranges. Not yet narrowed to one per height. */
     val video: List<Track>,
     /** The AAC audio track to play, if there is one. */
     val audio: Track?,
@@ -31,10 +32,18 @@ internal data class PlayerInfo(
     val hlsManifestUrl: String? = null,
     /** What streamingData held, for the log. */
     val streamingKeys: Set<String> = emptySet(),
+    /** The signatures still to be solved, by the URL of the track that needs one. */
+    val ciphers: Map<String, Cipher> = emptyMap(),
 ) {
     /** Playable means: OK, with something to put on screen and something to hear. */
     val playable get() = status == "OK" && video.isNotEmpty() && audio != null
 }
+
+/**
+ * A scrambled signature from `signatureCipher`. The track's URL is refused until [s], solved
+ * with the player the request named, is added to it as [parameter].
+ */
+internal data class Cipher(val s: String, val parameter: String)
 
 /** A client that answered playable. */
 internal data class Playable(val client: PlayerClient, val info: PlayerInfo)
@@ -74,7 +83,8 @@ internal class PlayerLookup(
             }
             answered = true
             LOG.info("YouTube client ${client.label} for $videoId: ${info.status}, ${info.video.size} video and " +
-                "${if (info.audio != null) 1 else 0} audio tracks with plain URLs, hls=${info.hlsManifestUrl != null}, " +
+                "${if (info.audio != null) 1 else 0} audio tracks, ${info.ciphers.size} formats ciphered, " +
+                "hls=${info.hlsManifestUrl != null}, " +
                 "streamingData=${info.streamingKeys}")
             if (info.playable) {
                 lastGood = index
@@ -103,8 +113,14 @@ internal fun parsePlayer(json: JsonObject): PlayerInfo {
     val streaming = json["streamingData"] as? JsonObject
     val formats = (streaming?.get("adaptiveFormats") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
-    val video = formats.mapNotNull(::videoTrack)
-    val audio = chooseAudioFormat(formats)
+    val ciphers = HashMap<String, Cipher>()
+    // Most videos come with plain URLs; some with the URL and a scrambled signature instead.
+    val address = { format: JsonObject ->
+        format.string("url") ?: format.string("signatureCipher")?.let { decodeCipher(it) }
+            ?.let { (url, cipher) -> url.also { ciphers[it] = cipher } }
+    }
+    val video = formats.mapNotNull { videoTrack(it, address) }
+    val audio = chooseAudioFormat(formats, address)
 
     val details = videoDetails?.let {
         VideoDetails(
@@ -125,7 +141,19 @@ internal fun parsePlayer(json: JsonObject): PlayerInfo {
         status, reason, details, live, video, audio,
         hlsManifestUrl = streaming?.string("hlsManifestUrl"),
         streamingKeys = streaming?.keys.orEmpty(),
+        ciphers = ciphers,
     )
+}
+
+/** The URL and signature in a `signatureCipher`, which is written like a query: `s=…&sp=sig&url=…`. */
+private fun decodeCipher(text: String): Pair<String, Cipher>? {
+    val fields = text.split('&').associate {
+        it.substringBefore('=') to runCatching { URLDecoder.decode(it.substringAfter('='), "UTF-8") }.getOrDefault("")
+    }
+    val url = fields["url"]?.takeIf { it.isNotEmpty() } ?: return null
+    val s = fields["s"]?.takeIf { it.isNotEmpty() } ?: return null
+    // yt-dlp's default when the answer doesn't name the parameter.
+    return url to Cipher(s, fields["sp"]?.takeIf { it.isNotEmpty() } ?: "signature")
 }
 
 /** "2024-03-05T10:00:00-07:00" or "2024-03-05" -> "2024-03-05". */
@@ -147,11 +175,11 @@ private fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitive
 
 private val MIME = Regex("""^(video|audio)/mp4;\s*codecs="([^"]+)"""")
 
-/** Only MP4 tracks with a plain URL and an index can be played in ranges; the rest are left out. */
-private fun videoTrack(format: JsonObject): Track? {
+/** Only MP4 tracks with an address and an index can be played in ranges; the rest are left out. */
+private fun videoTrack(format: JsonObject, address: (JsonObject) -> String?): Track? {
     val (kind, codecs) = MIME.find(format.string("mimeType") ?: return null)?.destructured ?: return null
     if (kind != "video") return null
-    val url = format.string("url") ?: return null
+    val url = address(format) ?: return null
     val init = format.range("initRange") ?: return null
     val index = format.range("indexRange") ?: return null
     return Track(
@@ -169,14 +197,14 @@ private fun videoTrack(format: JsonObject): Track? {
 }
 
 /** AAC, in the original language if the video has dubs, without dynamic range compression. */
-private fun chooseAudioFormat(formats: List<JsonObject>): Track? =
+private fun chooseAudioFormat(formats: List<JsonObject>, address: (JsonObject) -> String?): Track? =
     formats
         .filter { f -> f["isDrc"]?.let { (it as? JsonPrimitive)?.booleanOrNull } != true }
         .filter { f -> f.string("xtags")?.contains("drc=1") != true }
         .mapNotNull { f ->
             val (kind, codecs) = MIME.find(f.string("mimeType") ?: return@mapNotNull null)?.destructured ?: return@mapNotNull null
             if (kind != "audio" || !codecs.startsWith("mp4a.40.2")) return@mapNotNull null
-            val url = f.string("url") ?: return@mapNotNull null
+            val url = address(f) ?: return@mapNotNull null
             val track = Track(
                 url = url,
                 mimeType = "audio/mp4",

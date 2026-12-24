@@ -3,6 +3,10 @@ package org.voltr.antisocial.youtube
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -38,6 +42,10 @@ internal class FakeJs : JsRuntimeFactory {
     val answered = CopyOnWriteArrayList<String>()
     /** Which loaded players fail to answer. */
     @Volatile var broken: (String) -> Boolean = { false }
+    @Volatile var signatureFails = false
+    /** The kinds of challenge asked about, and in how many calls. */
+    val solves = CopyOnWriteArrayList<String>()
+    @Volatile var requests = 0
 
     override fun create(): JsRuntime {
         engines++
@@ -60,11 +68,22 @@ internal class FakeJs : JsRuntimeFactory {
                     loaded = player.removePrefix("prepared ")
                 }
                 if (script.startsWith("JSON.stringify(webSolveLoaded(")) {
-                    val asked = Regex(""""challenges":\[(.*?)]""").find(script)!!.groupValues[1]
+                    val asked = Json.parseToJsonElement(script.substringAfter('(').substringAfter('(').substringBefore("));"))
+                        .jsonArray.map { it.jsonObject }
                     if (broken(loaded)) return """{"type":"result","responses":[{"type":"error","error":"broken"}]}"""
                     answered += loaded
-                    val answers = asked.split(",").joinToString(",") { "$it:${it.dropLast(1)}-solved\"" }
-                    return """{"type":"result","responses":[{"type":"result","data":{$answers}}]}"""
+                    val responses = asked.joinToString(",") { request ->
+                        val type = request.getValue("type").jsonPrimitive.content
+                        solves += type
+                        if (type == "sig" && signatureFails) return@joinToString """{"type":"error","error":"no sig"}"""
+                        val answers = request.getValue("challenges").jsonArray.joinToString(",") {
+                            val challenge = it.jsonPrimitive.content
+                            "\"$challenge\":\"$challenge-solved\""
+                        }
+                        """{"type":"result","data":{$answers}}"""
+                    }
+                    requests++
+                    return """{"type":"result","responses":[$responses]}"""
                 }
                 return ""
             }
@@ -98,6 +117,14 @@ private const val NEXT = """{"contents": {"twoColumnWatchNextResults": {"results
     "attributedDescription": {"content": "A description"}}}
 ]}}}}}"""
 
+/** The same video with both addresses ciphered, or only the sound's when [mixed]. */
+private fun ciphered(mixed: Boolean): String {
+    fun cipher(track: String) = "\"signatureCipher\": \"s=SIG%3D$track&sp=sig&url=" +
+        "https%3A%2F%2Fv.example%2F$track%3Fn%3Dscrambled\""
+    val audio = PLAYER.replace("\"url\": \"https://v.example/audio?n=scrambled\"", cipher("audio"))
+    return if (mixed) audio else audio.replace("\"url\": \"https://v.example/video?n=scrambled\"", cipher("video"))
+}
+
 /** YouTube, as far as opening a video goes: the TV page, the player script, /player and /next. */
 internal fun fakeScript(timestamp: Int) = "var a={signatureTimestamp:$timestamp}"
 
@@ -107,6 +134,8 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
     @Volatile var tvFails = false
     @Volatile var scriptFails = false
     @Volatile var unplayable = false
+    /** Null for plain addresses; else whether only the sound's is ciphered. */
+    @Volatile var cipheredMixed: Boolean? = null
     /** Holds /next until counted down. */
     var next = CountDownLatch(0)
     val asked = CopyOnWriteArrayList<String>()
@@ -132,7 +161,7 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
                 val body = okio.Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
                 timestamps += Regex(""""signatureTimestamp":(\d+)""").find(body)!!.groupValues[1].toInt()
                 duringPlayer?.also { duringPlayer = null }?.invoke()
-                if (unplayable) """{"playabilityStatus": {"status": "UNPLAYABLE"}}""" else PLAYER
+                if (unplayable) """{"playabilityStatus": {"status": "UNPLAYABLE"}}""" else cipheredMixed?.let(::ciphered) ?: PLAYER
             }
             url.endsWith("/next") -> {
                 check(next.await(10, TimeUnit.SECONDS))

@@ -22,7 +22,7 @@ import java.util.logging.Level
 import java.util.logging.Logger
 
 /*
- * Unscrambles the `n` parameter of stream URLs with yt-dlp's EJS solver (the scripts in
+ * Unscrambles the `n` parameter and the signature of stream URLs with yt-dlp's EJS solver (the scripts in
  * resources/nsigsolver/), the way SmartTube does it. Derived from MediaServiceCore's
  * app/nsigsolver/impl/V8ChallengeProvider.kt and runtime/JsRuntimeChalBaseJCP.kt: the solver
  * parses YouTube's player script into a preprocessed one (once per player, kept on disk), and
@@ -180,8 +180,11 @@ private const val SOLVE_FUNCTION_SCRIPT = """
     "";
 """
 
+/** The answer for each challenge asked about, by kind. */
+class Solved(val n: Map<String, String>, val sig: Map<String, String>)
+
 /**
- * Solves `n` challenges against a player script. The runtime keeps the player's solvers loaded
+ * Solves `n` and signature challenges against a player script. The runtime keeps the player's solvers loaded
  * between videos, and lets go of them after ten idle minutes. [fetchPlayer] downloads the script.
  *
  * The engine is made, used and released on one thread of its own, as j2v8 wants. Work queues
@@ -212,28 +215,34 @@ class NSolver(
     /** Whether the call under way parsed the player itself. */
     private var parsedNow = false
 
-    /** The answer for each of [challenges] (`n` values), for the player at [playerUrl]. */
-    fun solve(playerUrl: String, challenges: List<String>): Map<String, String> {
-        if (challenges.isEmpty()) return emptyMap()
+    /**
+     * The answers for the `n` values and the signatures of one video, both from the player at
+     * [playerUrl], in one call of the engine.
+     */
+    fun solve(playerUrl: String, n: List<String>, sig: List<String> = emptyList()): Solved {
+        val asks = listOf("n" to n, "sig" to sig).filter { it.second.isNotEmpty() }
+        if (asks.isEmpty()) return Solved(emptyMap(), emptyMap())
+        val count = n.size + sig.size
         val asked = System.nanoTime()
         waiting.incrementAndGet()
         // Whatever is being prepared now has someone waiting for it.
         worker?.priority = Thread.NORM_PRIORITY
         return try {
             onSolverThread {
-                Timing.log("n solve: waited ${(System.nanoTime() - asked) / 1_000_000} ms for the solver, ${challenges.size} challenges")
+                Timing.log("n solve: waited ${(System.nanoTime() - asked) / 1_000_000} ms for the solver, $count challenges")
                 withPlayer(playerUrl) {
                     val request = buildJsonArray {
-                        add(buildJsonObject {
-                            put("type", "n")
+                        for ((type, challenges) in asks) add(buildJsonObject {
+                            put("type", type)
                             put("challenges", JsonArray(challenges.map(::JsonPrimitive)))
                         })
                     }
-                    val output = Timing.timed("n solve: run webSolveLoaded for ${challenges.size} challenges") {
+                    val output = Timing.timed("n solve: run webSolveLoaded for $count challenges") {
                         parse(run("JSON.stringify(webSolveLoaded($request));"))
                     }
                     // Read while the player is still at hand: a wrong answer is its failure too.
-                    answers(output, challenges)
+                    val answers = asks.withIndex().associate { (i, ask) -> ask.first to answers(output, i, ask.first, ask.second) }
+                    Solved(answers["n"].orEmpty(), answers["sig"].orEmpty())
                 }
             }
         } finally {
@@ -241,12 +250,13 @@ class NSolver(
         }
     }
 
-    private fun answers(output: JsonObject, challenges: List<String>): Map<String, String> {
-        val response = (output["responses"] as? JsonArray)?.firstOrNull()?.jsonObject
-            ?: throw SolverError("The n solver gave no response")
-        if (response.string("type") == "error") throw SolverError("The n solver: ${response.string("error")}")
-        val data = response["data"] as? JsonObject ?: throw SolverError("The n solver gave no data")
-        return challenges.associateWith { data.string(it) ?: throw SolverError("No answer for an n value") }
+    /** The answers in the response at [index], which was asked for [type]. */
+    private fun answers(output: JsonObject, index: Int, type: String, challenges: List<String>): Map<String, String> {
+        val response = (output["responses"] as? JsonArray)?.getOrNull(index)?.jsonObject
+            ?: throw SolverError("The solver gave no $type response")
+        if (response.string("type") == "error") throw SolverError("The $type solver: ${response.string("error")}")
+        val data = response["data"] as? JsonObject ?: throw SolverError("The $type solver gave no data")
+        return challenges.associateWith { data.string(it) ?: throw SolverError("No answer for a $type value") }
     }
 
     /** Loads the player at [playerUrl] ahead of a video, at low priority. */

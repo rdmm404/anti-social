@@ -42,6 +42,7 @@ import org.voltr.antisocial.core.YouTubeSession
 import org.voltr.antisocial.core.chooseVideoTracks
 import org.voltr.antisocial.core.cleanTitle
 import java.io.File
+import java.net.URLEncoder
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -101,18 +102,24 @@ class NewPipeYouTube internal constructor(
     /** For what a caller doesn't wait for. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** [urls] with their `n` parameter unscrambled by the solver of the player they were made for. */
-    private fun unscramble(urls: List<String>, playerUrl: String): Map<String, String> {
+    /**
+     * [urls] as they can be downloaded: their `n` parameter unscrambled, and the signature added
+     * to those with one in [ciphers], by the solver of the player they were made for.
+     */
+    private fun unscramble(urls: List<String>, ciphers: Map<String, Cipher>, playerUrl: String): Map<String, String> {
         val challenges = urls.mapNotNull { N_PARAM.find(it)?.groupValues?.get(1) }.distinct()
-        if (challenges.isEmpty()) return urls.associateWith { it }
-        Timing.log("unscramble: ${urls.size} urls, ${challenges.size} distinct n")
-        val answers = try {
-            solver.solve(playerUrl, challenges)
+        val signatures = urls.mapNotNull { ciphers[it]?.s }.distinct()
+        if (challenges.isEmpty() && signatures.isEmpty()) return urls.associateWith { it }
+        Timing.log("unscramble: ${urls.size} urls, ${challenges.size} distinct n, ${signatures.size} signatures")
+        val solved = try {
+            solver.solve(playerUrl, challenges, signatures)
         } catch (e: SolverError) {
             throw YouTubeError("Couldn't unscramble YouTube's stream addresses.", e)
         }
         return urls.associateWith { url ->
-            N_PARAM.find(url)?.let { m -> url.replaceRange(m.groups[1]!!.range, answers.getValue(m.groupValues[1])) } ?: url
+            val fast = N_PARAM.find(url)?.let { m -> url.replaceRange(m.groups[1]!!.range, solved.n.getValue(m.groupValues[1])) } ?: url
+            val cipher = ciphers[url] ?: return@associateWith fast
+            "$fast&${cipher.parameter}=${URLEncoder.encode(solved.sig.getValue(cipher.s), "UTF-8")}"
         }
     }
 
@@ -197,8 +204,11 @@ class NewPipeYouTube internal constructor(
         val audio = info.audio
         if (chosen.isEmpty() || audio == null) throw YouTubeError("No playable format for this video.")
 
-        // The streams' `n` parameter is scrambled; unscrambled they download at full speed.
-        val solved = Timing.timedSuspend("unscramble (total)") { unscramble(chosen.map { it.url } + audio.url, page.playerUrl) }
+        // The streams' `n` parameter is scrambled; unscrambled they download at full speed. Some
+        // videos' addresses need their signature solved too.
+        val solved = Timing.timedSuspend("unscramble (total)") {
+            unscramble(chosen.map { it.url } + audio.url, info.ciphers, page.playerUrl)
+        }
         fun fast(url: String) = solved.getValue(url)
         // Often /next has answered by now, and then nothing is left to arrive.
         val answered = next.isCompleted

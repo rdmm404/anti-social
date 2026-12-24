@@ -152,10 +152,26 @@ class ParsePlayerTest {
     }
 
     @Test
-    fun `a ciphered or sabr-only answer has nothing to play`() {
+    fun `a sabr-only answer, or a cipher without ranges, has nothing to play`() {
         val info = parsePlayer(NO_URLS)
         assertEquals("OK", info.status)
         assertTrue(!info.playable)
+    }
+
+    @Test
+    fun `a ciphered format is read, with its signature left to solve`() {
+        val info = parsePlayer(json("""
+            {"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+              {"mimeType": "video/mp4; codecs=\"avc1.640028\"", "height": 1080,
+               "signatureCipher": "s=a%3Db%26c&sp=sig&url=https%3A%2F%2Fv.example%2Fv%3Fn%3Dx",
+               "initRange": {"start": "0", "end": "1"}, "indexRange": {"start": "2", "end": "3"}},
+              {"mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "signatureCipher": "s=q&url=https%3A%2F%2Fv.example%2Fa",
+               "initRange": {"start": "0", "end": "1"}, "indexRange": {"start": "2", "end": "3"}}
+            ]}}"""))
+        assertTrue(info.playable)
+        assertEquals("https://v.example/v?n=x", info.video.single().url)
+        assertEquals(Cipher("a=b&c", "sig"), info.ciphers.getValue(info.video.single().url))
+        assertEquals(Cipher("q", "signature"), info.ciphers.getValue(info.audio!!.url))
     }
 
     @Test
