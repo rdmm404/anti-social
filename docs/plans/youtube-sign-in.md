@@ -84,7 +84,7 @@ Done when, on the home IP that YouTube is bot-checking, the TV and the phone sig
 
 Done when a channel subscribed to on the phone shows on the TV and on youtube.com, a playlist made on the TV shows on the phone, and a video watched on either shows in the account's history. The apps make no call to `/api/subscriptions` or `/api/playlists`.
 
-Open: whether YouTube records a watch without the player reporting its playback, which would mean sending the playback report URLs from `/player`. Check this before promising that history stays on.
+YouTube records nothing for a watch unless the player reports it (tested 2026-12-23): a signed-in `/player` request and the stream download leave no trace. So the apps report playback themselves, the first step of this slice ([architecture/android.md](../architecture/android.md#reporting-playback-to-youtube)). The history reads, subscriptions and playlists are still to come.
 
 ### 3. The extension uses YouTube's own library
 

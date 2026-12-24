@@ -8,12 +8,13 @@
   - `Api.kt` and `Models.kt`: the server's API over ktor, and its wire types.
   - `Watch.kt`: `WatchedStretches` (merges what the playhead covered, ignoring seeks and stalls) and `Watch` (one video's check-ins, the verdict, and the expiry on the monotonic clock).
   - `Viewing.kt`: one video's check-in loop apart from any screen. Whoever owns the player calls `tick()` twice a second and routes play and pause through it, so nothing plays without a check-in.
+  - `Reporting.kt`: `PlaybackReporter`, which decides what one viewing tells the account's watch history, and when. See below.
   - `Budget.kt`: session and budget state kept fresh from the server for every screen.
-  - `YouTube.kt`: the interface to everything that comes from YouTube (`search`, `channel`, `streams`, `comments`, `playlist`), with `Streams`, `Track`, `VideoDetails`, and `chooseVideoTracks`.
+  - `YouTube.kt`: the interface to everything that comes from YouTube (`search`, `channel`, `streams`, `comments`, `playlist`, `report`), with `Streams`, `Track`, `VideoDetails`, and `chooseVideoTracks`.
   - `YouTubeAuth.kt`: the YouTube sign-in (ADR 0005). `YouTubeAuth` makes the requests of the TV code flow (the client ID from youtube.com/tv, the code, polling, refresh), `YouTubeSignInFlow` runs them for the sign-in screens, and `YouTubeSession` hands out a fresh access token and goes signed-out when YouTube drops the device. `LoginStore` is where the apps keep the login.
   - `Branding.kt`: `cleanTitle` and `frameUrl`. `Links.kt`: `parseYouTubeLink` and `sharedLink`. `Linkify.kt`: links and timestamps in descriptions. `DashManifest.kt`: a DASH manifest for extracted tracks. `Format.kt`: how time and counts are worded.
-- `youtube`: NewPipeExtractor v0.27.0 behind core's `YouTube` interface (`NewPipeYouTube.kt`), with an OkHttp downloader. All knowledge of how YouTube works is here, so it's fixed in one place. Search, channels, comments and playlists are NewPipeExtractor's. Streams are our own signed-in `/player` request ([plans/youtube-sign-in.md](../plans/youtube-sign-in.md)): `PlayerClients.kt` lists the clients (copied from SmartTube, MIT notice kept), `PlayerLookup.kt` tries them in order until one answers playable and reads its answer, and `PlayerRequest.kt` builds the request. `NSolver.kt` unscrambles the `n` parameter with yt-dlp's EJS solver (scripts in `resources/nsigsolver/`, copied from SmartTube), behind `JsRuntime`.
-- `playback`: Media3, and `KeystoreLoginStore` (the YouTube login, encrypted with the Android Keystore) and `V8JsRuntime` (j2v8, the engine for `NSolver`). `Playback.kt` builds an ExoPlayer over the DASH manifest, offers the quality choices, and detects a stale stream (403 or 410). `Watching.kt` is one open video: its player, its check-in loop, resume positions, speed and quality, with a `StateFlow` the screens read.
+- `youtube`: NewPipeExtractor v0.27.0 behind core's `YouTube` interface (`NewPipeYouTube.kt`), with an OkHttp downloader. All knowledge of how YouTube works is here, so it's fixed in one place. Search, channels, comments and playlists are NewPipeExtractor's. Streams are our own signed-in `/player` request ([plans/youtube-sign-in.md](../plans/youtube-sign-in.md)): `PlayerClients.kt` lists the clients (copied from SmartTube, MIT notice kept), `PlayerLookup.kt` tries them in order until one answers playable and reads its answer, and `PlayerRequest.kt` builds the request. `ReportRequests.kt` sends the history reports. `NSolver.kt` unscrambles the `n` parameter with yt-dlp's EJS solver (scripts in `resources/nsigsolver/`, copied from SmartTube), behind `JsRuntime`.
+- `playback`: Media3, and `KeystoreLoginStore` (the YouTube login, encrypted with the Android Keystore) and `V8JsRuntime` (j2v8, the engine for `NSolver`). `ReportPlayback.kt` is the player listener that drives a `PlaybackReporter`, in both apps. `Playback.kt` builds an ExoPlayer over the DASH manifest, offers the quality choices, and detects a stale stream (403 or 410). `Watching.kt` is one open video: its player, its check-in loop, resume positions, speed and quality, with a `StateFlow` the screens read.
 - `tv` (`org.voltr.antisocial.tv`, minSdk 25 for Fire OS 6) and `phone` (`org.voltr.antisocial.phone`, minSdk 31): the screens, in Compose.
 
 ## Getting a video
@@ -33,6 +34,15 @@ The video page's title is `cleanTitle`d: shouting, emoji and bait tags are remov
 - With no session open, every tab except history shows the gate: "How many videos?" with 1 to 3, in `Ui.kt` in each app. When one opens, the page returns.
 - A video that took a slot today resumes without the gate. The last video of a session plays to its end.
 - Where a video was left is saved on the device (`Positions`) and resumed from there, unless a link says `t=`.
+
+## Reporting playback to YouTube
+
+Asking `/player` for streams records nothing: the account's watch history only has what a player reports. Both apps send two signed-in GETs to `www.youtube.com/api/stats/`, as SmartTube does, carrying `ei`, `vm` and `of` from the `/player` answer's watch-time address (`Streams.tracking`), the video's length and a `cpn` naming the viewing.
+
+- `playback` goes once per viewing, when the video first really plays. It puts the video in history. Warm-up, lookups and videos that never play send nothing.
+- `watchtime`, with `final=1`, carries the playhead: on pause, on leaving the player, at the end, and about once a minute while playing. It sets the resume point YouTube's own apps show. Alone, without an earlier `playback`, it records nothing.
+
+A viewing is one open player: reloading a stale stream carries on with it, and leaving and opening the video again starts a new one. Reports go in order on a scope that outlives the screens, with a 10 s limit each, and a failed one is logged and dropped, `playback` included (that viewing then doesn't reach history). **YouTube answers 204 whether or not it records anything**, so only the account's history shows that it did. The reports are apart from check-ins: the budget, the ledger and the apps' own resume positions don't use them, and the apps don't read the position back from YouTube.
 
 ## The Fire TV app
 
