@@ -10,6 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -52,27 +53,94 @@ fun interface JsRuntimeFactory {
     fun create(): JsRuntime
 }
 
-/** Where the preprocessed player is kept between runs, so a player is parsed once, not per start. */
+/** How many players are kept: YouTube goes back and forth between a few at a time. */
+private const val KEPT_PLAYERS = 3
+
+/**
+ * What's kept on disk of the last few players used, so a player is parsed once, not per start
+ * or each time YouTube switches back to it: its preprocessed script and its timestamp, in
+ * files named for its address. The least recently used makes room for a new one.
+ */
 class SolverCache(private val dir: File) {
-    private fun file(key: String) = File(dir, "player-" + sha(key).take(16) + ".js")
+    /** The kept players, the most recently used first. */
+    private val recent = File(dir, "recent")
 
-    fun load(key: String): String? = file(key).takeIf { it.isFile }?.readText()
+    init {
+        takeOverSinglePlayerCache()
+    }
 
-    fun has(key: String): Boolean = file(key).isFile
+    @Synchronized
+    fun load(playerUrl: String): String? = read(file(key(playerUrl), "js"))
 
-    fun store(key: String, value: String) {
+    @Synchronized
+    fun has(playerUrl: String): Boolean = file(key(playerUrl), "js").isFile
+
+    @Synchronized
+    fun store(playerUrl: String, preprocessed: String) {
+        write(file(key(playerUrl), "js"), preprocessed)
+        used(playerUrl)
+    }
+
+    /** The timestamp of the player at [playerUrl], and never another's. */
+    @Synchronized
+    fun timestamp(playerUrl: String): Int? {
+        val lines = read(file(key(playerUrl), "sts"))?.lines() ?: return null
+        return if (lines.getOrNull(0) == playerUrl) lines.getOrNull(1)?.toIntOrNull() else null
+    }
+
+    @Synchronized
+    fun storeTimestamp(playerUrl: String, timestamp: Int) {
+        write(file(key(playerUrl), "sts"), "$playerUrl\n$timestamp")
+        used(playerUrl)
+    }
+
+    /** Forgets a script that doesn't load. Its timestamp, read from YouTube's own, stays. */
+    @Synchronized
+    fun drop(playerUrl: String) {
+        file(key(playerUrl), "js").delete()
+    }
+
+    /** Notes that the player at [playerUrl] is the one in use, and lets go of any past the few kept. */
+    @Synchronized
+    fun used(playerUrl: String) {
+        val key = key(playerUrl)
+        val files = dir.listFiles { f -> f.name.startsWith("player-") }.orEmpty()
+        val present = files.map { it.name.removePrefix("player-").substringBefore('.') }.toSet()
+        // A file the list doesn't name, such as an older app's, counts as used longest ago.
+        val order = (listOf(key) + read(recent)?.lines().orEmpty().filter { it in present } + present).distinct()
+        order.drop(KEPT_PLAYERS).forEach { old ->
+            file(old, "js").delete()
+            file(old, "sts").delete()
+        }
+        // Only for choosing what to evict: losing it costs a preparation at worst.
+        runCatching { write(recent, order.take(KEPT_PLAYERS).joinToString("\n")) }
+    }
+
+    /** An older app kept one player, its script named as now and its timestamp in a file of its own. */
+    private fun takeOverSinglePlayerCache() {
+        val old = File(dir, "timestamp")
+        if (!old.isFile) return
+        runCatching {
+            val (url, timestamp) = old.readLines()
+            storeTimestamp(url, timestamp.toInt())
+        }
+        old.delete()
+    }
+
+    private fun file(key: String, kind: String) = File(dir, "player-$key.$kind")
+
+    private fun read(file: File): String? = runCatching { file.readText() }.getOrNull()
+
+    /** All or nothing, so an app killed midway doesn't leave half a player behind. */
+    private fun write(file: File, text: String) {
         dir.mkdirs()
-        // Only the current player is worth keeping: they're 4 MB each.
-        dir.listFiles { f -> f.name.startsWith("player-") }?.forEach { it.delete() }
-        file(key).writeText(value)
+        val partial = File(dir, "writing")
+        partial.writeText(text)
+        if (!partial.renameTo(file)) throw IOException("Can't write ${file.name}")
     }
 
-    fun clear() {
-        dir.listFiles { f -> f.name.startsWith("player-") }?.forEach { it.delete() }
-    }
-
-    private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
-        .joinToString("") { "%02x".format(it) }
+    private fun key(playerUrl: String) = MessageDigest.getInstance("SHA-256").digest(playerUrl.toByteArray())
+        .joinToString("") { "%02x".format(it) }.take(16)
 }
 
 /** The solver could not answer. [message] says why, for the log. */
@@ -205,6 +273,8 @@ class NSolver(
         idle?.cancel(false)
         try {
             loadPlayer(playerUrl)
+            // Failing to note it mustn't fail a video.
+            runCatching { cache.used(playerUrl) }
             return block()
         } catch (e: SolverError) {
             dispose()
@@ -234,7 +304,7 @@ class NSolver(
                 return
             }
             LOG.warning("The cached player for the n solver doesn't load; fetching it again")
-            cache.clear()
+            cache.drop(playerUrl)
         }
 
         val started = System.currentTimeMillis()
@@ -242,7 +312,9 @@ class NSolver(
         val preprocessed = Timing.timed("preprocess player", { s: String -> "${s.length} chars" }) { preprocess(source) }
         if (!Timing.timed("loadSolvers (fresh player)") { loadSolvers(preprocessed) }) throw SolverError("The preprocessed player doesn't load")
         LOG.info("Prepared the n solver for a new player in ${System.currentTimeMillis() - started} ms")
-        Timing.timed("cache store to disk") { cache.store(playerUrl, preprocessed) }
+        // Only a saving: without it the next start parses the player again.
+        runCatching { Timing.timed("cache store to disk") { cache.store(playerUrl, preprocessed) } }
+            .onFailure { LOG.warning("Can't keep the prepared player: ${it.message}") }
         loadedPlayer = playerUrl
     }
 

@@ -53,13 +53,11 @@ internal class TvContext(
 /** The signed-in /player request for one client. The token never goes to a log. */
 internal class PlayerRequests(
     private val session: YouTubeSession,
-    private val tv: TvContext,
     private val http: OkHttpClient,
     private val language: String = "en",
     private val country: String = "US",
 ) {
-    suspend fun fetch(client: PlayerClient, videoId: String): JsonObject {
-        val info = Timing.timed("tv.get (total)") { tv.get() }
+    suspend fun fetch(client: PlayerClient, videoId: String, info: TvContext.Info): JsonObject {
         val body = body(client, videoId, info).toString().toRequestBody(JSON)
         var token = Timing.timed("access token (refresh only if expired)") { session.accessToken() }
         var renewed = false

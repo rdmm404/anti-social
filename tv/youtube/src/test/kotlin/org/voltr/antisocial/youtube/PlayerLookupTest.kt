@@ -56,7 +56,7 @@ class PlayerLookupTest {
     private fun lookup(vararg answers: Pair<PlayerClient, Any>): Pair<PlayerLookup, MutableList<String>> {
         val calls = mutableListOf<String>()
         val byClient = answers.toMap()
-        return PlayerLookup(answers.map { it.first }) { client, _ ->
+        return PlayerLookup(answers.map { it.first }) { client, _, _ ->
             calls += client.label
             when (val answer = byClient.getValue(client)) {
                 is JsonObject -> answer
@@ -69,39 +69,39 @@ class PlayerLookupTest {
     @Test
     fun `the first client that plays is used and the rest are not asked`() = runTest {
         val (lookup, calls) = lookup(A to PLAYS, B to PLAYS)
-        assertEquals(A, lookup.firstPlayable("abcdefghijk").client)
+        assertEquals(A, lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1)).client)
         assertEquals(listOf("TV_SAMSUNG"), calls)
     }
 
     @Test
     fun `first unplayable, second plays`() = runTest {
         val (lookup, calls) = lookup(A to BOT_CHECK, B to PLAYS, C to PLAYS)
-        val played = lookup.firstPlayable("abcdefghijk")
+        val played = lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1))
         assertEquals(B, played.client)
         assertEquals(listOf("TV_SAMSUNG", "VISIONOS"), calls)
         assertEquals("A title", played.info.details?.title)
         // The next video starts at the client that worked, not at the one that failed.
         calls.clear()
-        assertEquals(B, lookup.firstPlayable("abcdefghijk").client)
+        assertEquals(B, lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1)).client)
         assertEquals(listOf("VISIONOS"), calls)
     }
 
     @Test
     fun `a client that says OK but gives nothing to play is skipped`() = runTest {
         val (lookup, _) = lookup(A to NO_URLS, B to PLAYS)
-        assertEquals(B, lookup.firstPlayable("abcdefghijk").client)
+        assertEquals(B, lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1)).client)
     }
 
     @Test
     fun `a client that fails to answer is skipped`() = runTest {
         val (lookup, _) = lookup(A to IOException("HTTP 500"), B to PLAYS)
-        assertEquals(B, lookup.firstPlayable("abcdefghijk").client)
+        assertEquals(B, lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1)).client)
     }
 
     @Test
     fun `none play`() = runTest {
         val (lookup, calls) = lookup(A to BOT_CHECK, B to NO_URLS, C to BOT_CHECK)
-        val error = assertFailsWith<NoPlayableClient> { lookup.firstPlayable("abcdefghijk") }
+        val error = assertFailsWith<NoPlayableClient> { lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1)) }
         assertEquals(listOf("TV_SAMSUNG", "VISIONOS", "ANDROID_VR"), calls)
         assertEquals("YouTube won't play this video: Sign in to confirm you're not a bot", error.message)
         assertEquals(3, error.failures.size)
@@ -111,13 +111,13 @@ class PlayerLookupTest {
     @Test
     fun `no answer from any client is a network problem`() = runTest {
         val (lookup, _) = lookup(A to IOException("timeout"), B to IOException("timeout"))
-        assertFailsWith<IOException> { lookup.firstPlayable("abcdefghijk") }
+        assertFailsWith<IOException> { lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1)) }
     }
 
     @Test
     fun `being signed out stops the loop`() = runTest {
         val (lookup, calls) = lookup(A to NotSignedIn(), B to PLAYS)
-        assertFailsWith<NotSignedIn> { lookup.firstPlayable("abcdefghijk") }
+        assertFailsWith<NotSignedIn> { lookup.firstPlayable("abcdefghijk", TvContext.Info("visitor==", 1)) }
         assertEquals(listOf("TV_SAMSUNG"), calls)
     }
 }
@@ -175,7 +175,6 @@ class PlayerBodyTest {
                 override fun save(login: org.voltr.antisocial.core.YouTubeLogin) = Unit
                 override fun clear() = Unit
             }),
-            tv = TvContext(org.voltr.antisocial.core.YouTubeAuth(), PlayerScripts(java.io.File("unused")) { error("no download") }),
             http = okhttp3.OkHttpClient(),
         ).body(PlayerClients.TV_SAMSUNG, "abcdefghijk", TvContext.Info("visitor==", 20448))
         val client = body["context"]!!.jsonObject["client"]!!.jsonObject

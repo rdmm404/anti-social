@@ -89,24 +89,25 @@ class NewPipeYouTube internal constructor(
     constructor(av1: Boolean, session: YouTubeSession, auth: YouTubeAuth = YouTubeAuth(), js: JsRuntimeFactory, solverDir: File) :
         this(av1, session, auth, js, solverDir, defaultPlayerHttp())
 
-    private val scripts = PlayerScripts(solverDir, ::fetchText)
+    private val players = SolverCache(solverDir)
+    private val scripts = PlayerScripts(players, ::fetchText)
     private val tv = TvContext(auth, scripts)
     private val lookup = PlayerLookup(
         PlayerClients.ORDER,
-        PlayerRequests(session, tv, playerHttp).let { requests -> { client, id -> requests.fetch(client, id) } },
+        PlayerRequests(session, playerHttp).let { requests -> { client, id, info -> requests.fetch(client, id, info) } },
     )
-    private val solver = NSolver(js, SolverCache(solverDir), fetchPlayer = scripts::source)
+    private val solver = NSolver(js, players, fetchPlayer = scripts::source)
 
     /** For what a caller doesn't wait for. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** [urls] with their `n` parameter unscrambled by the TV player's solver, which they were made for. */
-    private suspend fun unscramble(urls: List<String>): Map<String, String> {
+    /** [urls] with their `n` parameter unscrambled by the solver of the player they were made for. */
+    private fun unscramble(urls: List<String>, playerUrl: String): Map<String, String> {
         val challenges = urls.mapNotNull { N_PARAM.find(it)?.groupValues?.get(1) }.distinct()
         if (challenges.isEmpty()) return urls.associateWith { it }
         Timing.log("unscramble: ${urls.size} urls, ${challenges.size} distinct n")
         val answers = try {
-            solver.solve(tv.get().playerUrl, challenges)
+            solver.solve(playerUrl, challenges)
         } catch (e: SolverError) {
             throw YouTubeError("Couldn't unscramble YouTube's stream addresses.", e)
         } finally {
@@ -171,8 +172,11 @@ class NewPipeYouTube internal constructor(
                 null
             }
         }
+        // Read once: /player is asked with this player's timestamp, and its addresses are
+        // unscrambled with the same player, even if YouTube has moved to another meanwhile.
+        val page = Timing.timedSuspend("tv.get (total)") { tv.get() }
         val (client, info) = try {
-            Timing.timedSuspend("lookup.firstPlayable (all clients)") { lookup.firstPlayable(videoId) }
+            Timing.timedSuspend("lookup.firstPlayable (all clients)") { lookup.firstPlayable(videoId, page) }
         } catch (e: NoPlayableClient) {
             LOG.warning("No YouTube client played $videoId: ${e.failures.joinToString("; ")}")
             throw YouTubeError(e.message, e)
@@ -188,7 +192,7 @@ class NewPipeYouTube internal constructor(
         if (chosen.isEmpty() || audio == null) throw YouTubeError("No playable format for this video.")
 
         // The streams' `n` parameter is scrambled; unscrambled they download at full speed.
-        val solved = Timing.timedSuspend("unscramble (total)") { unscramble(chosen.map { it.url } + audio.url) }
+        val solved = Timing.timedSuspend("unscramble (total)") { unscramble(chosen.map { it.url } + audio.url, page.playerUrl) }
         fun fast(url: String) = solved.getValue(url)
         // Often /next has answered by now, and then nothing is left to arrive.
         val answered = next.isCompleted

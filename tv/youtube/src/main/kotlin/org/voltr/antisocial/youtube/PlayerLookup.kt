@@ -49,11 +49,11 @@ internal class NoPlayableClient(override val message: String, val failures: List
  */
 internal class PlayerLookup(
     private val clients: List<PlayerClient>,
-    private val fetch: suspend (PlayerClient, String) -> JsonObject,
+    private val fetch: suspend (PlayerClient, String, TvContext.Info) -> JsonObject,
 ) {
     @Volatile private var lastGood = 0
 
-    suspend fun firstPlayable(videoId: String): Playable {
+    suspend fun firstPlayable(videoId: String, page: TvContext.Info): Playable {
         val failures = mutableListOf<String>()
         var reason: String? = null
         var io: IOException? = null
@@ -63,7 +63,7 @@ internal class PlayerLookup(
             val index = (start + step) % clients.size
             val client = clients[index]
             val info = try {
-                parsePlayer(fetch(client, videoId))
+                parsePlayer(fetch(client, videoId, page))
             } catch (e: NotSignedIn) {
                 throw e
             } catch (e: IOException) {

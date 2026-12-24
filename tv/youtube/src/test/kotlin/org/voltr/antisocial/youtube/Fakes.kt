@@ -32,11 +32,17 @@ internal class FakeJs : JsRuntimeFactory {
     /** Every thread an engine was used from, and the priority it parsed a player at. */
     val threads = CopyOnWriteArrayList<Thread>()
     @Volatile var preparingAt = 0
+    /** The player script the engine holds the solvers of. */
+    @Volatile var loaded = ""
+    /** The player loaded at each answer. */
+    val answered = CopyOnWriteArrayList<String>()
 
     override fun create(): JsRuntime {
         engines++
         threads += Thread.currentThread()
         return object : JsRuntime {
+            private val globals = HashMap<String, String>()
+
             override fun execute(script: String): String {
                 threads += Thread.currentThread()
                 if (script.trimStart().startsWith("var webPreprocessedPlayer;")) {
@@ -46,15 +52,23 @@ internal class FakeJs : JsRuntimeFactory {
                     check(preparing.await(10, TimeUnit.SECONDS))
                     return """{"type":"result"}"""
                 }
+                if (script.startsWith("var webSolverFactory")) {
+                    val player = globals.getValue("webPreprocessedPlayer")
+                    check(player.startsWith("prepared ")) { "not a player" }
+                    loaded = player.removePrefix("prepared ")
+                }
                 if (script.startsWith("JSON.stringify(webSolveLoaded(")) {
                     val asked = Regex(""""challenges":\[(.*?)]""").find(script)!!.groupValues[1]
+                    answered += loaded
                     val answers = asked.split(",").joinToString(",") { "$it:${it.dropLast(1)}-solved\"" }
                     return """{"type":"result","responses":[{"type":"result","data":{$answers}}]}"""
                 }
                 return ""
             }
-            override fun setGlobal(name: String, value: String) = Unit
-            override fun takeGlobal(name: String) = "preprocessed"
+            override fun setGlobal(name: String, value: String) {
+                globals[name] = value
+            }
+            override fun takeGlobal(name: String) = "prepared " + globals.getValue("webPlayerSource")
             override fun clearGlobal(name: String) = Unit
             override fun close() {
                 threads += Thread.currentThread()
@@ -82,6 +96,8 @@ private const val NEXT = """{"contents": {"twoColumnWatchNextResults": {"results
 ]}}}}}"""
 
 /** YouTube, as far as opening a video goes: the TV page, the player script, /player and /next. */
+internal fun fakeScript(timestamp: Int) = "var a={signatureTimestamp:$timestamp}"
+
 internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").toFile()) {
     @Volatile var player = "one"
     @Volatile var nextFails = false
@@ -90,6 +106,12 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
     var next = CountDownLatch(0)
     val asked = CopyOnWriteArrayList<String>()
     val js = FakeJs()
+    /** The timestamp each /player request was asked with. */
+    val timestamps = CopyOnWriteArrayList<Int>()
+    /** Run while /player is being asked, once. */
+    var duringPlayer: (() -> Unit)? = null
+
+    fun timestampOf(player: String) = 20000 + player.hashCode().mod(1000)
 
     fun count(path: String) = asked.count { it == path }
     fun downloads() = asked.count { "/s/player/" in it }
@@ -99,8 +121,13 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
         asked += url
         var code = 200
         val body = when {
-            "/s/player/" in url -> "var a={signatureTimestamp:20448}"
-            url.endsWith("/player") -> PLAYER
+            "/s/player/" in url -> fakeScript(timestampOf(url.substringAfter("/s/player/").substringBefore('/')))
+            url.endsWith("/player") -> {
+                val body = okio.Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+                timestamps += Regex(""""signatureTimestamp":(\d+)""").find(body)!!.groupValues[1].toInt()
+                duringPlayer?.also { duringPlayer = null }?.invoke()
+                PLAYER
+            }
             url.endsWith("/next") -> {
                 check(next.await(10, TimeUnit.SECONDS))
                 if (nextFails) code = 500
