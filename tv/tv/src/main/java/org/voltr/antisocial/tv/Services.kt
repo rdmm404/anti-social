@@ -20,6 +20,14 @@ import org.voltr.antisocial.playback.hasHardwareAv1
 import org.voltr.antisocial.youtube.NewPipeYouTube
 import org.voltr.antisocial.core.Budget as BudgetModel
 
+private var shared: Services? = null
+
+/**
+ * One per process, so what's being prepared for playing carries on when the app is closed and
+ * opened again, and isn't started twice. Main thread only.
+ */
+fun servicesFor(context: Context): Services = shared ?: Services(context.applicationContext).also { shared = it }
+
 /** What every screen talks to: the anti-social server, YouTube, and the budget. */
 class Services(context: Context) {
     private val prefs = context.getSharedPreferences("device", Context.MODE_PRIVATE)

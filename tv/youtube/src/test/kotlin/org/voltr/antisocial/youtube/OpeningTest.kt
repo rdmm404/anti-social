@@ -1,11 +1,16 @@
 package org.voltr.antisocial.youtube
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class OpeningTest {
     private val youtube = FakeYouTube()
@@ -66,5 +71,55 @@ class DetailsTest {
         val details = streams.fullDetails?.await() ?: streams.details
         assertEquals("", details.title)
         assertEquals(61L, details.durationSeconds)
+    }
+}
+
+class WarmUpTest {
+    private val youtube = FakeYouTube()
+
+    @Test
+    fun `a video opened after warming up finds everything ready`() = runBlocking {
+        val app = youtube.app()
+        app.warmUp()
+        app.streams("abcdefghijk")
+        assertEquals(1, youtube.count("/tv"))
+        assertEquals(1, youtube.downloads())
+        assertEquals(1, youtube.js.preparations)
+    }
+
+    @Test
+    fun `a video opened while warming up waits for the same preparation`() = runBlocking {
+        youtube.js.preparing = CountDownLatch(1)
+        val app = youtube.app()
+        val warming = async(Dispatchers.IO) { app.warmUp() }
+        assertTrue(youtube.js.preparationStarted.await(5, TimeUnit.SECONDS))
+        val opening = async(Dispatchers.IO) { app.streams("abcdefghijk") }
+        while (youtube.count("/youtubei/v1/player") == 0) delay(10)
+        delay(100)
+        assertFalse(opening.isCompleted)
+        youtube.js.preparing.countDown()
+        warming.await()
+        assertEquals("https://v.example/video?n=scrambled-solved", opening.await().video.single().url)
+        assertEquals(1, youtube.count("/tv"))
+        assertEquals(1, youtube.downloads())
+        assertEquals(1, youtube.js.preparations)
+        assertEquals(1, youtube.js.engines)
+    }
+
+    @Test
+    fun `nothing is warmed up when signed out`() = runBlocking {
+        youtube.signedIn = false
+        youtube.app().warmUp()
+        assertTrue(youtube.asked.isEmpty())
+        assertEquals(0, youtube.js.engines)
+    }
+
+    @Test
+    fun `a failed warm-up is quiet, and the video tries again`() = runBlocking {
+        youtube.tvFails = true
+        val app = youtube.app()
+        app.warmUp()
+        youtube.tvFails = false
+        assertEquals(1, app.streams("abcdefghijk").video.size)
     }
 }

@@ -77,7 +77,7 @@ class NewPipeYouTube internal constructor(
     /** Whether the device decodes AV1 in hardware. Without it, nothing above 1080p is offered. */
     private val av1: Boolean,
     /** The device's YouTube sign-in, which stream lookups are made with (ADR 0005). */
-    session: YouTubeSession,
+    private val session: YouTubeSession,
     auth: YouTubeAuth = YouTubeAuth(),
     /** The JavaScript engine the `n` solver runs in. */
     js: JsRuntimeFactory,
@@ -199,6 +199,26 @@ class NewPipeYouTube internal constructor(
             audio = audio.copy(url = fast(audio.url)),
             headers = mapOf("User-Agent" to client.userAgent),
         )
+    }
+
+    /**
+     * Does ahead of a video what it would otherwise wait for: the TV page, and the player
+     * loaded into the solver. A video asked for meanwhile shares this work: the page behind
+     * [TvContext]'s lock, the player on the solver's thread.
+     */
+    override suspend fun warmUp(): Unit = withContext(Dispatchers.IO) {
+        if (!session.signedIn.value) return@withContext
+        try {
+            val playerUrl = tv.get().playerUrl
+            Timing.timed("warm up: prepare the solver") { solver.prepare(playerUrl) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Nobody asked for this: whatever failed is tried again when a video is opened.
+            LOG.log(Level.WARNING, "Couldn't get ready to play: ${e.javaClass.simpleName}: ${e.message}")
+        } finally {
+            scripts.drop()
+        }
     }
 
     override suspend fun comments(videoId: String): List<Comment> = extract {

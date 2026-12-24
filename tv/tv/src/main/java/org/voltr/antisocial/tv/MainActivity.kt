@@ -30,11 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.voltr.antisocial.core.SessionState
 
 class MainActivity : ComponentActivity() {
-    private val services by lazy { Services(applicationContext) }
+    private val services by lazy { servicesFor(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,6 +94,13 @@ private fun App(services: Services) {
                 budget.refresh()
                 delay(STATUS_POLL_MS)
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Off the main thread: the first use also sets the YouTube code up.
+            withContext(Dispatchers.Default) { services.youtube.warmUp() }
         }
     }
 

@@ -120,3 +120,30 @@ class NSolverTest {
         }
     }
 }
+
+class NSolverThreadTest {
+    private val js = FakeJs()
+    private fun solver() = NSolver(js, SolverCache(Files.createTempDirectory("nsolver").toFile()), { "player" }, { "" })
+
+    @Test
+    fun `the engine is made, used and released on one thread`() {
+        val solver = solver()
+        solver.prepare("one")
+        kotlin.concurrent.thread { solver.solve("one", listOf("abc")) }.join()
+        solver.release()
+        assertEquals(1, js.engines)
+        assertEquals(1, js.closed)
+        assertEquals(1, js.threads.toSet().size)
+        assertEquals("n-solver", js.threads.first().name)
+    }
+
+    @Test
+    fun `preparing ahead of a video runs at low priority`() {
+        val solver = solver()
+        solver.prepare("one")
+        assertTrue(js.preparingAt < Thread.NORM_PRIORITY)
+        solver.solve("two", listOf("abc"))
+        assertEquals(Thread.NORM_PRIORITY, js.preparingAt)
+        solver.release()
+    }
+}

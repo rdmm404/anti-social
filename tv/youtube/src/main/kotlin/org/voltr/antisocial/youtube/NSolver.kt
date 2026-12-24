@@ -13,6 +13,10 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Timer
 import java.util.TimerTask
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -75,6 +79,8 @@ class SolverError(message: String, cause: Throwable? = null) : Exception(message
 private const val SOURCE_GLOBAL = "webPlayerSource"
 private const val PREPROCESSED_GLOBAL = "webPreprocessedPlayer"
 private const val RELEASE_IDLE_MILLIS = 10 * 60 * 1000L
+/** Android's background priority: the screens go first on the TV's slow CPU. */
+private const val BACKGROUND_PRIORITY = 4
 
 /** Answers each request from the solvers loaded from the preprocessed player. */
 private const val SOLVE_FUNCTION_SCRIPT = """
@@ -107,6 +113,9 @@ private const val SOLVE_FUNCTION_SCRIPT = """
 /**
  * Solves `n` challenges against a player script. The runtime keeps the player's solvers loaded
  * between videos, and lets go of them after ten idle minutes. [fetchPlayer] downloads the script.
+ *
+ * The engine is made, used and released on one thread of its own, as j2v8 wants. Work queues
+ * there, so a video asked for while its player is being prepared waits for that preparation.
  */
 class NSolver(
     private val runtimes: JsRuntimeFactory,
@@ -114,7 +123,19 @@ class NSolver(
     private val fetchPlayer: (playerUrl: String) -> String,
     private val scripts: () -> String = ::builtinScripts,
 ) {
-    private val lock = Any()
+    @Volatile private var worker: Thread? = null
+    private val thread = ScheduledThreadPoolExecutor(1) { task ->
+        Thread(task, "n-solver").also {
+            it.isDaemon = true
+            it.priority = Thread.NORM_PRIORITY
+            worker = it
+        }
+    }
+
+    /** How many videos are waiting for an answer. */
+    private val waiting = AtomicInteger()
+
+    // All of these are the solver thread's own.
     private var runtime: JsRuntime? = null
     private var loadedPlayer: String? = null
     private var lastUsed = 0L
@@ -123,30 +144,27 @@ class NSolver(
     /** The answer for each of [challenges] (`n` values), for the player at [playerUrl]. */
     fun solve(playerUrl: String, challenges: List<String>): Map<String, String> {
         if (challenges.isEmpty()) return emptyMap()
-        val solveStart = System.nanoTime()
-        val output = synchronized(lock) {
-            Timing.log("n solve: waited ${(System.nanoTime() - solveStart) / 1_000_000} ms for the lock, ${challenges.size} challenges")
-            try {
-                loadPlayer(playerUrl)
-                val request = buildJsonArray {
-                    add(buildJsonObject {
-                        put("type", "n")
-                        put("challenges", JsonArray(challenges.map(::JsonPrimitive)))
-                    })
+        val asked = System.nanoTime()
+        waiting.incrementAndGet()
+        // Whatever is being prepared now has someone waiting for it.
+        worker?.priority = Thread.NORM_PRIORITY
+        val output = try {
+            onSolverThread {
+                Timing.log("n solve: waited ${(System.nanoTime() - asked) / 1_000_000} ms for the solver, ${challenges.size} challenges")
+                withPlayer(playerUrl) {
+                    val request = buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "n")
+                            put("challenges", JsonArray(challenges.map(::JsonPrimitive)))
+                        })
+                    }
+                    Timing.timed("n solve: run webSolveLoaded for ${challenges.size} challenges") {
+                        parse(run("JSON.stringify(webSolveLoaded($request));"))
+                    }
                 }
-                Timing.timed("n solve: run webSolveLoaded for ${challenges.size} challenges") {
-                    parse(run("JSON.stringify(webSolveLoaded($request));"))
-                }
-            } catch (e: SolverError) {
-                dispose()
-                throw e
-            } catch (e: Exception) {
-                dispose()
-                throw SolverError("The n solver failed: ${e.message}", e)
-            } finally {
-                lastUsed = System.currentTimeMillis()
-                scheduleRelease()
             }
+        } finally {
+            waiting.decrementAndGet()
         }
         val response = (output["responses"] as? JsonArray)?.firstOrNull()?.jsonObject
             ?: throw SolverError("The n solver gave no response")
@@ -155,8 +173,56 @@ class NSolver(
         return challenges.associateWith { data.string(it) ?: throw SolverError("No answer for an n value") }
     }
 
+    /** Loads the player at [playerUrl] ahead of a video, at low priority. */
+    fun prepare(playerUrl: String) = onSolverThread {
+        val me = Thread.currentThread()
+        me.priority = BACKGROUND_PRIORITY
+        // Looked at after lowering, so a video that asked meanwhile isn't left behind.
+        if (waiting.get() > 0) me.priority = Thread.NORM_PRIORITY
+        try {
+            withPlayer(playerUrl) {}
+        } finally {
+            me.priority = Thread.NORM_PRIORITY
+        }
+    }
+
     /** Lets go of the engine now. */
-    fun release() = synchronized(lock) { dispose() }
+    fun release() = onSolverThread { dispose() }
+
+    private fun <T> onSolverThread(block: () -> T): T = try {
+        thread.submit(Callable(block)).get()
+    } catch (e: ExecutionException) {
+        throw e.cause ?: e
+    }
+
+    /** Runs [block] with the player loaded. */
+    private fun <T> withPlayer(playerUrl: String, block: () -> T): T {
+        try {
+            loadPlayer(playerUrl)
+            return block()
+        } catch (e: SolverError) {
+            dispose()
+            throw e
+        } catch (e: Exception) {
+            dispose()
+            throw SolverError("The n solver failed: ${e.message}", e)
+        } finally {
+            lastUsed = System.currentTimeMillis()
+            scheduleRelease()
+        }
+    }
+
+    private fun scheduleRelease() {
+        if (timer != null || runtime == null) return
+        timer = Timer("n-solver-release", true).also {
+            it.schedule(object : TimerTask() {
+                override fun run() = thread.execute {
+                    timer = null
+                    if (System.currentTimeMillis() - lastUsed >= RELEASE_IDLE_MILLIS) dispose() else scheduleRelease()
+                }
+            }, RELEASE_IDLE_MILLIS)
+        }
+    }
 
     private fun loadPlayer(playerUrl: String) {
         if (runtime != null && loadedPlayer == playerUrl) { Timing.log("n solver: player already loaded"); return }
@@ -242,20 +308,6 @@ class NSolver(
             Timing.timed("engine release (close)") { rt.close() }
         } catch (e: Exception) {
             LOG.warning("Can't let go of the JS engine: ${e.message}")
-        }
-    }
-
-    private fun scheduleRelease() {
-        if (timer != null || runtime == null) return
-        timer = Timer("n-solver-release", true).also {
-            it.schedule(object : TimerTask() {
-                override fun run() {
-                    synchronized(lock) {
-                        timer = null
-                        if (System.currentTimeMillis() - lastUsed >= RELEASE_IDLE_MILLIS) dispose() else scheduleRelease()
-                    }
-                }
-            }, RELEASE_IDLE_MILLIS)
         }
     }
 

@@ -55,8 +55,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.voltr.antisocial.core.Link
 import org.voltr.antisocial.core.SessionState
 import org.voltr.antisocial.core.Video
@@ -300,6 +302,12 @@ private fun App(
     val route = entry.route
     val onWatch = route is Route.Watch
     BackHandler(enabled = navigator.stack.size > 1) { navigator.back() }
+    LaunchedEffect(Unit) {
+        activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Off the main thread: the first use also sets the YouTube code up.
+            withContext(Dispatchers.Default) { services.youtube.warmUp() }
+        }
+    }
 
     // The video plays on wherever you go, in the mini-player, until it's closed or another opens.
     val opening by services.playback.current.collectAsState()

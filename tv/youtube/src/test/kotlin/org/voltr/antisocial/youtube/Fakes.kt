@@ -31,6 +31,7 @@ internal class FakeJs : JsRuntimeFactory {
     val preparationStarted = CountDownLatch(1)
     /** Every thread an engine was used from, and the priority it parsed a player at. */
     val threads = CopyOnWriteArrayList<Thread>()
+    @Volatile var preparingAt = 0
 
     override fun create(): JsRuntime {
         engines++
@@ -40,6 +41,7 @@ internal class FakeJs : JsRuntimeFactory {
                 threads += Thread.currentThread()
                 if (script.trimStart().startsWith("var webPreprocessedPlayer;")) {
                     preparations++
+                    preparingAt = Thread.currentThread().priority
                     preparationStarted.countDown()
                     check(preparing.await(10, TimeUnit.SECONDS))
                     return """{"type":"result"}"""
@@ -83,6 +85,7 @@ private const val NEXT = """{"contents": {"twoColumnWatchNextResults": {"results
 internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").toFile()) {
     @Volatile var player = "one"
     @Volatile var nextFails = false
+    @Volatile var tvFails = false
     /** Holds /next until counted down. */
     var next = CountDownLatch(0)
     val asked = CopyOnWriteArrayList<String>()
@@ -111,6 +114,7 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
 
     private val auth = YouTubeAuth(HttpClient(MockEngine {
         asked += "/tv"
+        if (tvFails) throw java.io.IOException("offline")
         respond("""<script>{"player_url":"/s/player/$player/tv.js","visitorData":"v"}</script>""")
     }))
 

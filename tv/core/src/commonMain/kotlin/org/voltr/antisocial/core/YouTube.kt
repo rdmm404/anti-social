@@ -19,6 +19,12 @@ interface YouTube {
      */
     suspend fun streams(videoId: String): Streams
 
+    /**
+     * Does ahead of time what opening the first video would otherwise wait for. Nothing when
+     * signed out of YouTube. It never fails.
+     */
+    suspend fun warmUp()
+
     /** The first page of top-level comments, as YouTube orders them. */
     suspend fun comments(videoId: String): List<Comment>
 
