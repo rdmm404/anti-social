@@ -77,14 +77,18 @@ Done when, on the home IP that YouTube is bot-checking, the TV and the phone sig
 
 ### 2. The library from YouTube, on the TV and the phone
 
-- Read the account's subscriptions, playlists and watch history, and write subscribe and unsubscribe, playlist create, delete, add and remove, through signed-in requests as SmartTube makes them (MediaServiceCore has the calls). They sit behind `core` interfaces like the rest of what comes from YouTube, and replace the server calls in `Api`.
+- Read the account's subscriptions, playlists and watch history through signed-in requests as SmartTube makes them (MediaServiceCore has the calls). They sit behind `core` interfaces like the rest of what comes from YouTube, and replace the server calls in `Api`.
+- Write subscribe and unsubscribe (proven live, 2026-12-24), and adding and removing a playlist's videos. Add and remove is proven on Watch later only: before building that step, check it on a playlist the owner made in YouTube.
+- The apps don't create or delete playlists: that's done in YouTube itself. `playlist/create` was refused with our sign-in as TV, Samsung TV and WEB (400, tested 2026-12-23 and 24), for an unknown reason. SmartTube sends it as WEB, ignores errors and keeps a local copy, so its code is no proof that it works. Delete wasn't tested.
 - The phone's playlist import goes: saving a YouTube playlist is now YouTube's own.
 - History shows what the account watched. How much was watched stays in the ledger, and the settings page keeps its usage chart.
 - Nothing is imported from our tables. The account's own library is the starting point.
 
-Done when a channel subscribed to on the phone shows on the TV and on youtube.com, a playlist made on the TV shows on the phone, and a video watched on either shows in the account's history. The apps make no call to `/api/subscriptions` or `/api/playlists`.
+It ships in four steps: report playback, history, subscriptions, playlists.
 
-YouTube records nothing for a watch unless the player reports it (tested 2026-12-23): a signed-in `/player` request and the stream download leave no trace. So the apps report playback themselves, the first step of this slice ([architecture/android.md](../architecture/android.md#reporting-playback-to-youtube)). The history reads, subscriptions and playlists are still to come.
+Done when a channel subscribed to on the phone shows on the TV and on youtube.com, and unsubscribing removes it; a playlist the owner made in YouTube lists and plays on the TV and the phone, and a video added to or removed from it on one shows on the other; and a video watched on either shows in the account's history. The apps make no call to `/api/subscriptions` or `/api/playlists`.
+
+YouTube records nothing for a watch unless the player reports it (tested 2026-12-23): a signed-in `/player` request and the stream download leave no trace. So the apps report playback themselves, the first step of this slice ([architecture/android.md](../architecture/android.md#reporting-playback-to-youtube)). History, subscriptions and playlists are still to come.
 
 ### 3. The extension uses YouTube's own library
 
