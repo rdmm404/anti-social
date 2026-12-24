@@ -156,11 +156,12 @@ private fun VideoPlayer(
     reload: () -> Unit,
 ) {
     val budget = services.budget
-    val video = streams.details
+    var video by remember { mutableStateOf(streams.details) }
+    LaunchedEffect(streams) { streams.fullDetails?.let { video = it.await() } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val saved = remember { context.positions() }
-    val watch = remember { Watch(services.api, video) }
+    val watch = remember { Watch(services.api, streams.details, streams.fullDetails) }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var resumeAt by remember { mutableLongStateOf(saved.getLong(video.id, 0L)) }
     var speed by remember { mutableStateOf(1f) }

@@ -556,7 +556,11 @@ private fun VideoPage(
     watching: Watching,
     state: WatchingState,
 ) {
-    val video = watching.streams.details
+    val video = state.details
+    // What the list already said, until YouTube's own details arrive.
+    val preview = route.preview
+    val title = video.title.ifEmpty { preview?.title.orEmpty() }
+    val channel = video.channel.ifEmpty { preview?.channel.orEmpty() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var next by remember { mutableStateOf<Video?>(null) }
@@ -597,8 +601,18 @@ private fun VideoPage(
             if (holding) item { HoldPanel(services, watching, state, navigator, route, next) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Unit5)) {
-                    Label(video.title, Type.h2)
-                    videoMeta(video.views, video.uploaded, video.likes).takeIf { it.isNotEmpty() }?.let { Label(it, Type.muted) }
+                    if (title.isEmpty() && state.describing) {
+                        Bone(0.8f, 24.dp)
+                        Bone(0.4f, 19.dp)
+                    } else {
+                        Label(title, Type.h2)
+                        val meta = if (video.views == null && state.describing) {
+                            videoMeta(preview?.views, preview?.uploaded)
+                        } else {
+                            videoMeta(video.views, video.uploaded, video.likes)
+                        }
+                        meta.takeIf { it.isNotEmpty() }?.let { Label(it, Type.muted) }
+                    }
                 }
             }
             // The channel on the title's left edge, then everything there is to do, in one row.
@@ -607,20 +621,21 @@ private fun VideoPage(
                 Column {
                     if (channelId != null) {
                         Tappable({ navigator.open(Route.Channel(channelId)) }, Modifier.heightIn(min = Touch)) {
-                            Label(video.channel.ifEmpty { "Channel" }, Type.link, maxLines = 1)
+                            Label(channel.ifEmpty { "Channel" }, Type.link, maxLines = 1)
                         }
                     } else {
                         Box(Modifier.heightIn(min = Touch), contentAlignment = Alignment.CenterStart) {
-                            Label(video.channel, Type.muted, maxLines = 1)
+                            Label(channel, Type.muted, maxLines = 1)
                         }
                     }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(Unit5 * 2),
                         verticalArrangement = Arrangement.spacedBy(Unit5 * 2),
                     ) {
-                        if (channelId != null) subscribed?.let { SubscribeButton(services, channelId, video.channel, it) }
-                        ActionButton("+ playlist", { adding = !adding })
-                        ActionButton("share", { shareVideo(context, video.id, video.title) })
+                        // Both of these save the names, so they wait until there are some.
+                        if (channelId != null && channel.isNotEmpty()) subscribed?.let { SubscribeButton(services, channelId, channel, it) }
+                        if (title.isNotEmpty() || !state.describing) ActionButton("+ playlist", { adding = !adding })
+                        ActionButton("share", { shareVideo(context, video.id, title) })
                     }
                 }
             }
@@ -628,7 +643,7 @@ private fun VideoPage(
                 item {
                     AddToPlaylist(
                         services,
-                        Video(video.id, video.title, video.channel, video.channelId, video.durationSeconds.toInt()),
+                        Video(video.id, title, channel, video.channelId, video.durationSeconds.toInt()),
                     ) { adding = false }
                 }
             }
@@ -674,12 +689,12 @@ fun MiniPlayer(services: Services, navigator: Navigator) {
     val last = navigator.lastWatch?.takeIf { it.id == current.id }
     val watching = (current as? Opening.Ready)?.watching
     val state = watching?.state?.collectAsState()?.value
-    val title = watching?.streams?.details?.title ?: last?.preview?.title ?: "Opening a video…"
+    val title = state?.details?.title?.takeIf { it.isNotEmpty() } ?: last?.preview?.title ?: "Opening a video…"
     val below = when {
         current is Opening.Failed -> current.message
         state == null -> "loading…"
         state.ending != Ending.None || (state.held != null && state.held != Verdict.SignedOut) -> holdLine(state)
-        else -> watching.streams.details.channel
+        else -> state.details.channel.ifEmpty { last?.preview?.channel.orEmpty() }
     }
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.raised))

@@ -1,5 +1,7 @@
 package org.voltr.antisocial.core
 
+import kotlinx.coroutines.Deferred
+
 /**
  * Everything the apps get from YouTube itself, from the device's own connection (ADR 0001).
  * Android implements this with NewPipeExtractor in the youtube module.
@@ -11,7 +13,10 @@ interface YouTube {
     /** The channel's newest videos. [id] is a UC… id or an @handle. */
     suspend fun channel(id: String): ChannelPage
 
-    /** The streams to play, with the video page's details: description, views, likes and date. */
+    /**
+     * The streams to play, with the video page's details: description, views, likes and date.
+     * It answers as soon as there's something to play; see [Streams.fullDetails].
+     */
     suspend fun streams(videoId: String): Streams
 
     /** The first page of top-level comments, as YouTube orders them. */
@@ -68,6 +73,11 @@ data class Streams(
     val audio: Track,
     /** Headers YouTube expects when fetching these tracks, such as the client's user agent. */
     val headers: Map<String, String> = emptyMap(),
+    /**
+     * [details] completed, when some of them were still on their way. It never fails: what
+     * couldn't be had stays as it is in [details]. Null when [details] already has everything.
+     */
+    val fullDetails: Deferred<VideoDetails>? = null,
 )
 
 /**

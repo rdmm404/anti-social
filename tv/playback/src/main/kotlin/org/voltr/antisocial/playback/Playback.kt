@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import org.voltr.antisocial.core.Streams
+import org.voltr.antisocial.core.VideoDetails
 import org.voltr.antisocial.core.dashManifest
 import org.voltr.antisocial.core.frameUrl
 
@@ -33,6 +34,21 @@ fun hasHardwareAv1(): Boolean =
             }
     }
 
+private fun manifestUri(videoId: String) = Uri.parse("https://www.youtube.com/watch?v=$videoId")
+
+/** The title and channel show wherever the system shows what's playing: notification, lock screen. */
+private fun mediaItem(details: VideoDetails): MediaItem {
+    val metadata = MediaMetadata.Builder()
+        .setTitle(details.title)
+        .setArtist(details.channel)
+        .setArtworkUri(Uri.parse(frameUrl(details.id)))
+        .build()
+    return MediaItem.Builder().setUri(manifestUri(details.id)).setMediaMetadata(metadata).build()
+}
+
+/** New title and channel for what's playing. The same address, so nothing is loaded again. */
+fun ExoPlayer.showDetails(details: VideoDetails) = replaceMediaItem(0, mediaItem(details))
+
 /**
  * A player for extracted streams. It fetches from YouTube directly, in ranges, choosing the
  * quality itself. Nothing it fetches is charged: check-ins report what was watched.
@@ -44,15 +60,9 @@ fun buildPlayer(context: Context, streams: Streams): ExoPlayer {
         .setDefaultRequestProperties(streams.headers - "User-Agent")
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(20_000)
-    val manifestUri = Uri.parse("https://www.youtube.com/watch?v=${streams.details.id}")
+    val manifestUri = manifestUri(streams.details.id)
     val manifest = DashManifestParser().parse(manifestUri, dashManifest(streams).byteInputStream())
-    // The title and channel show wherever the system shows what's playing: notification, lock screen.
-    val metadata = MediaMetadata.Builder()
-        .setTitle(streams.details.title)
-        .setArtist(streams.details.channel)
-        .setArtworkUri(Uri.parse(frameUrl(streams.details.id)))
-        .build()
-    val item = MediaItem.Builder().setUri(manifestUri).setMediaMetadata(metadata).build()
+    val item = mediaItem(streams.details)
     val source = DashMediaSource.Factory(http).createMediaSource(manifest, item)
     return ExoPlayer.Builder(context)
         .setTrackSelector(DefaultTrackSelector(context))

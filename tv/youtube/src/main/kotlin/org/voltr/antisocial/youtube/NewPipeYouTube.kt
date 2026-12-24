@@ -1,9 +1,10 @@
 package org.voltr.antisocial.youtube
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
@@ -96,6 +97,9 @@ class NewPipeYouTube internal constructor(
     )
     private val solver = NSolver(js, SolverCache(solverDir), fetchPlayer = scripts::source)
 
+    /** For what a caller doesn't wait for. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** [urls] with their `n` parameter unscrambled by the TV player's solver, which they were made for. */
     private suspend fun unscramble(urls: List<String>): Map<String, String> {
         val challenges = urls.mapNotNull { N_PARAM.find(it)?.groupValues?.get(1) }.distinct()
@@ -154,30 +158,30 @@ class NewPipeYouTube internal constructor(
 
     private suspend fun streamsTimed(videoId: String): Streams = extract {
         if (!VIDEO_ID.matches(videoId)) throw YouTubeError("Not a video id.")
-        // /player has the streams but no title or channel for the signed-in TV client; /next has them.
-        val (played, next) = coroutineScope {
-            val next = async {
-                try {
-                    Timing.timedSuspend("/next") { parseNext(nextRequests.fetch(videoId)) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    LOG.log(Level.WARNING, "Couldn't get the details of $videoId from /next: ${e.javaClass.simpleName}: ${e.message}")
-                    null
-                }
+        // /player has the streams but no title or channel for the signed-in TV client; /next has
+        // them. It's asked at once, and nothing that plays the video waits for it.
+        val next = background.async {
+            try {
+                Timing.timedSuspend("/next") { parseNext(nextRequests.fetch(videoId)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Errors too: the screens await this, and nothing there expects it to fail.
+                LOG.log(Level.WARNING, "Couldn't get the details of $videoId from /next: ${e.javaClass.simpleName}: ${e.message}")
+                null
             }
-            val played = try {
-                Timing.timedSuspend("lookup.firstPlayable (all clients)") { lookup.firstPlayable(videoId) }
-            } catch (e: NoPlayableClient) {
-                LOG.warning("No YouTube client played $videoId: ${e.failures.joinToString("; ")}")
-                throw YouTubeError(e.message, e)
-            }
-            played to next.await()
         }
-        val (client, info) = played
+        val (client, info) = try {
+            Timing.timedSuspend("lookup.firstPlayable (all clients)") { lookup.firstPlayable(videoId) }
+        } catch (e: NoPlayableClient) {
+            LOG.warning("No YouTube client played $videoId: ${e.failures.joinToString("; ")}")
+            throw YouTubeError(e.message, e)
+        }
         if (info.live) throw YouTubeError("Live streams aren't supported.")
-        val details = mergeDetails(info.details, next, videoId)
-        if (details.title.isBlank()) LOG.warning("No title for $videoId from /player or /next")
+        fun describe(from: NextDetails?) =
+            mergeDetails(info.details, from, videoId).let { it.copy(title = cleanTitle(it.title)) }
+        fun checked(details: VideoDetails) =
+            details.also { if (it.title.isBlank()) LOG.warning("No title for $videoId from /player or /next") }
 
         val chosen = chooseVideoTracks(info.video, maxHeight = if (av1) 2160 else 1080)
         val audio = info.audio
@@ -186,8 +190,11 @@ class NewPipeYouTube internal constructor(
         // The streams' `n` parameter is scrambled; unscrambled they download at full speed.
         val solved = Timing.timedSuspend("unscramble (total)") { unscramble(chosen.map { it.url } + audio.url) }
         fun fast(url: String) = solved.getValue(url)
+        // Often /next has answered by now, and then nothing is left to arrive.
+        val answered = next.isCompleted
         Streams(
-            details = details.copy(title = cleanTitle(details.title)),
+            details = if (answered) checked(describe(next.await())) else describe(null),
+            fullDetails = if (answered) null else background.async { checked(describe(next.await())) },
             video = chosen.map { it.copy(url = fast(it.url)) },
             audio = audio.copy(url = fast(audio.url)),
             headers = mapOf("User-Agent" to client.userAgent),

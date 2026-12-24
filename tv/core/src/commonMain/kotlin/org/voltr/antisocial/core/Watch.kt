@@ -1,5 +1,7 @@
 package org.voltr.antisocial.core
 
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.TimeSource
@@ -77,7 +79,9 @@ sealed interface Verdict {
  */
 class Watch(
     private val api: Api,
-    private val details: VideoDetails,
+    private var details: VideoDetails,
+    /** [details] with the title and channel, when they're still on their way. */
+    private val fullDetails: Deferred<VideoDetails>? = null,
     private val now: () -> Long = monotonicMillis(),
 ) {
     val stretches = WatchedStretches()
@@ -89,6 +93,7 @@ class Watch(
     private var lastAnswer: Long? = null
     private var everyMillis = 15_000L
     private var inFlight = false
+    private var waitedForDetails = false
 
     /** Whether the latest check-in still covers playing. */
     fun mayPlay(): Boolean = now() < allowedUntil
@@ -110,7 +115,23 @@ class Watch(
         }
     }
 
+    /**
+     * Takes the details that have arrived since. The first check-in with something to record
+     * waits a moment for them, so the history gets a title even when the video is closed at
+     * once. Only the first: waiting holds up the player's loop, and the server keeps a title
+     * from any later check-in.
+     */
+    private suspend fun describe() {
+        val coming = fullDetails ?: return
+        if (!coming.isCompleted) {
+            if (stretches.isEmpty || waitedForDetails) return
+            waitedForDetails = true
+        }
+        withTimeoutOrNull(DETAILS_WAIT_MILLIS) { coming.await() }?.let { details = it }
+    }
+
     private suspend fun send(): Verdict {
+        describe()
         val sent = stretches.take()
         val sentAt = now()
         val reply = try {
@@ -140,6 +161,8 @@ class Watch(
         return verdict
     }
 }
+
+private const val DETAILS_WAIT_MILLIS = 3_000L
 
 fun monotonicMillis(): () -> Long {
     val start = TimeSource.Monotonic.markNow()

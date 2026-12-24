@@ -11,7 +11,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -198,6 +200,48 @@ class WatchTest {
         watch.stretches.add(10.0, 12.0)
         watch.checkIn()
         assertEquals(listOf(0.0, 12.0), body(sent.last())["watched"]!!.jsonArray.single().jsonArray.map { it.jsonPrimitive.content.toDouble() })
+    }
+
+    @Test
+    fun `details that arrive later go with the next check-in`() = runTest {
+        val coming = CompletableDeferred<VideoDetails>()
+        val watch = Watch(api(), details.copy(title = ""), coming) { clock }
+        replies += json(reply(true))
+        replies += json(reply(true))
+        // Nothing watched yet, so playing isn't held up for a title.
+        watch.checkIn()
+        assertEquals(0, testScheduler.currentTime)
+        assertEquals("", body(sent.last())["title"]!!.jsonPrimitive.content)
+        coming.complete(details)
+        watch.checkIn()
+        assertEquals("Title", body(sent.last())["title"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a video closed before its details arrived still gets a title`() = runTest {
+        val coming = CompletableDeferred<VideoDetails>()
+        val watch = Watch(api(), details.copy(title = ""), coming) { clock }
+        watch.stretches.add(0.0, 2.0)
+        replies += json(reply(true))
+        val checkIn = async { watch.checkIn() }
+        delay(500)
+        coming.complete(details)
+        checkIn.await()
+        assertEquals("Title", body(sent.single())["title"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `details that never come hold up one check-in only`() = runTest {
+        val watch = Watch(api(), details.copy(title = ""), CompletableDeferred()) { clock }
+        replies += json(reply(true))
+        replies += json(reply(true))
+        watch.stretches.add(0.0, 2.0)
+        watch.checkIn()
+        assertEquals(3_000, testScheduler.currentTime)
+        watch.stretches.add(2.0, 4.0)
+        watch.checkIn()
+        assertEquals(3_000, testScheduler.currentTime)
+        assertEquals(2, sent.size)
     }
 
     @Test

@@ -24,6 +24,7 @@ import org.voltr.antisocial.core.Budget
 import org.voltr.antisocial.core.PlayerControl
 import org.voltr.antisocial.core.Streams
 import org.voltr.antisocial.core.Verdict
+import org.voltr.antisocial.core.VideoDetails
 import org.voltr.antisocial.core.Viewing
 import org.voltr.antisocial.core.Watch
 
@@ -31,6 +32,10 @@ enum class Ending { None, Finished, Failed }
 
 /** Everything a screen shows about the video that's open. */
 data class WatchingState(
+    /** The video page's details, completed as they arrive. */
+    val details: VideoDetails,
+    /** Whether the title, channel and so on are still on their way. */
+    val describing: Boolean = false,
     val playing: Boolean = false,
     val buffering: Boolean = true,
     val positionMs: Long = 0,
@@ -79,9 +84,15 @@ class Watching(
         override fun play() = exo.play()
         override fun pause() = exo.pause()
     }
-    private val viewing = Viewing(Watch(api, streams.details), control, budget)
+    private val viewing = Viewing(Watch(api, streams.details, streams.fullDetails), control, budget)
 
-    private val _state = MutableStateFlow(WatchingState(durationMs = streams.details.durationSeconds * 1000))
+    private val _state = MutableStateFlow(
+        WatchingState(
+            details = streams.details,
+            describing = streams.fullDetails?.isCompleted == false,
+            durationMs = streams.details.durationSeconds * 1000,
+        ),
+    )
     val state: StateFlow<WatchingState> = _state.asStateFlow()
 
     /**
@@ -142,6 +153,13 @@ class Watching(
         exo.playWhenReady = false
         exo.prepare()
         loop = scope.launch {
+            streams.fullDetails?.let { coming ->
+                launch {
+                    val full = coming.await()
+                    if (full != _state.value.details) exo.showDetails(full)
+                    _state.update { it.copy(details = full, describing = false) }
+                }
+            }
             launch { viewing.held.collect { held -> _state.update { it.copy(held = held) } } }
             launch { budget.status.collect { viewing.statusChanged(it?.state) } }
             viewing.checkIn()
