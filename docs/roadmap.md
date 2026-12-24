@@ -12,7 +12,7 @@ What's left, in the order I expect to do it. What exists is in [architecture/](a
 
 YouTube bot-checks anonymous requests from the home IP, so playback fails. Signed in, it works. The phone and TV sign in with a code, the extension uses the browser's session, and the library moves to the YouTube account.
 
-Four slices: signed-in playback on the TV and phone, the library from YouTube on the TV and phone, the extension on YouTube's own library, and deleting the server's library. See [plans/youtube-sign-in.md](plans/youtube-sign-in.md).
+Four slices: signed-in playback on the TV and phone, the library from YouTube on the TV and phone, the extension on YouTube's own library, and deleting the server's library. The first is built and in beta (`phone-v0.2.0-beta.4`, `tv-v0.4.0-beta.1`). See [plans/youtube-sign-in.md](plans/youtube-sign-in.md).
 
 ## Then: the server on Cloud Run, still one user
 

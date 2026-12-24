@@ -37,7 +37,7 @@ jobs:
           -PversionCode=${{ github.run_number }}
           -PversionName=${GITHUB_REF_NAME#tv-v}
 
-      # A fixed file name keeps the .../releases/latest/download/anti-social-tv.apk link stable.
+      # The newest stable TV app is the repo's "latest" release, and a fixed file name keeps the .../releases/latest/download/anti-social-tv.apk link stable.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,6 +45,6 @@ jobs:
           cp tv/tv/build/outputs/apk/release/tv-release.apk anti-social-tv.apk
           # A version with a hyphen (tv-v0.4.0-beta.1) is a pre-release, so .../releases/latest skips it.
           version=${GITHUB_REF_NAME#tv-v}
-          pre=""; case "$version" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" anti-social-tv.apk $pre \
+          kind="--latest"; case "$version" in *-*) kind="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" anti-social-tv.apk $kind \
             --title "Fire TV app ${GITHUB_REF_NAME#tv-v}" --generate-notes

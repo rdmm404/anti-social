@@ -103,7 +103,7 @@ base64 -w0 release.jks | gh secret set TV_KEYSTORE_BASE64
 gh secret set TV_KEYSTORE_PASSWORD
 ```
 
-To update the TV without adb, open Downloader (free on the Amazon Appstore) and enter the code `4875990`. It is an aftv.news short link to `https://github.com/rdmm404/anti-social/releases/latest/download/anti-social-tv.apk`, so it always fetches the newest release. Downloader needs "Install unknown apps" allowed under Settings → My Fire TV → Developer Options.
+To update the TV without adb, open Downloader (free on the Amazon Appstore) and enter the code `4875990`. It is an aftv.news short link to `https://github.com/rdmm404/anti-social/releases/latest/download/anti-social-tv.apk`, so it always fetches the newest stable TV release. The repo has one "latest" release for both apps, so the phone workflow never takes it. Downloader needs "Install unknown apps" allowed under Settings → My Fire TV → Developer Options.
 
 The phone APK may be refused when opened from the browser (OxygenOS did). Install it with `adb install` over wireless debugging instead. Fire TVs on Vega OS can't sideload the TV app.
 

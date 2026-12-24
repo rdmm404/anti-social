@@ -66,6 +66,8 @@ Four slices, in order. Each ends with something that works on a real device, and
 
 ### 1. Signed-in playback on the TV and the phone
 
+Built, and in beta on both since 2026-12-23. Not tried live yet: removing the device at myaccount.google.com (unit-tested only).
+
 - A sign-in screen in `core` and both apps: read the client ID and secret from `youtube.com/tv`, ask for a code, show it (the phone also opens the URL in a Custom Tab), poll for the token, and keep the refresh token on the device with its other settings. Refresh the access token before it expires. Android-free parts (requests, polling, token state) go in `core`, the secure storage in the apps.
 - In `youtube`, our own `/player` request, signed in, with the client list copied from SmartTube's MediaServiceCore (Samsung TV first, then TV, visionOS and the rest) and its fallback loop: try each client until one answers playable. Keep SmartTube's MIT notice with the copied lists. `visitorData` and the `signatureTimestamp` come from the `/tv` page and its player script.
 - `NewPipeYouTube.streams` stops calling `StreamInfo.getInfo`. It builds `Streams` from our response and still unscrambles the `n` parameter through NewPipeExtractor. Search, channels, comments and playlists stay on NewPipeExtractor.

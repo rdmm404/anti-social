@@ -38,14 +38,14 @@ jobs:
           -PversionCode=${{ github.run_number }}
           -PversionName=${GITHUB_REF_NAME#phone-v}
 
-      # A fixed file name keeps the .../releases/latest/download/anti-social-phone.apk link stable.
+      # Never the repo's "latest" release: that's the TV app's, whose download link depends on it.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp tv/phone/build/outputs/apk/release/phone-release.apk anti-social-phone.apk
-          # A version with a hyphen (phone-v0.2.0-beta.1) is a pre-release, so .../releases/latest skips it.
+          # A version with a hyphen (phone-v0.2.0-beta.1) is a pre-release.
           version=${GITHUB_REF_NAME#phone-v}
           pre=""; case "$version" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" anti-social-phone.apk $pre \
+          gh release create "$GITHUB_REF_NAME" anti-social-phone.apk --latest=false $pre \
             --title "Phone app ${GITHUB_REF_NAME#phone-v}" --generate-notes
