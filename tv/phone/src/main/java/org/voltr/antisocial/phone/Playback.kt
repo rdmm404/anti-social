@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.voltr.antisocial.core.PlaybackReporter
 import org.voltr.antisocial.core.YouTubeError
 import org.voltr.antisocial.playback.Positions
 import org.voltr.antisocial.playback.Watching
@@ -39,6 +40,8 @@ class PlaybackController(private val services: Services) {
     private val _current = MutableStateFlow<Opening?>(null)
     val current: StateFlow<Opening?> = _current.asStateFlow()
     private var loading: Job? = null
+    /** The viewing's history reports, by video: a reload or retry carries on with them. */
+    private var reporting: Pair<String, PlaybackReporter>? = null
 
     /** Opens [id], unless it's already open. [startSeconds] comes from a link's t=. */
     fun open(id: String, startSeconds: Int? = null) {
@@ -47,13 +50,15 @@ class PlaybackController(private val services: Services) {
             if (startSeconds != null) (now as? Opening.Ready)?.watching?.seekTo(startSeconds * 1000L)
             return
         }
-        close()
+        stop()
+        val reporter = reporting?.takeIf { it.first == id }?.second
+            ?: PlaybackReporter({ services.youtube.report(it) }, services.scope).also { reporting = id to it }
         _current.value = Opening.Loading(id)
         loading = services.scope.launch {
             _current.value = try {
                 val streams = services.youtube.streams(id)
                 val watching = Watching(
-                    context, services.api, services.budget, streams, positions, services.scope,
+                    context, services.api, services.budget, streams, reporter, positions, services.scope,
                     startMs = startSeconds?.let { it * 1000L },
                 )
                 Opening.Ready(watching)
@@ -69,7 +74,7 @@ class PlaybackController(private val services: Services) {
     /** Fetches the streams again, after a failure or a stale stream. */
     fun reload() {
         val id = _current.value?.id ?: return
-        close()
+        stop()
         open(id)
     }
 
@@ -79,6 +84,11 @@ class PlaybackController(private val services: Services) {
 
     /** Closes the video: its spot is saved and its last seconds reported. */
     fun close() {
+        stop()
+        reporting = null
+    }
+
+    private fun stop() {
         loading?.cancel()
         loading = null
         (_current.value as? Opening.Ready)?.watching?.release()

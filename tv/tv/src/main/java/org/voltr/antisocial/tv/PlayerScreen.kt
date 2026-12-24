@@ -57,6 +57,7 @@ import org.voltr.antisocial.core.Status
 import org.voltr.antisocial.core.Streams
 import org.voltr.antisocial.core.Verdict
 import org.voltr.antisocial.core.Video
+import org.voltr.antisocial.core.PlaybackReporter
 import org.voltr.antisocial.core.Watch
 import org.voltr.antisocial.core.durationText
 import org.voltr.antisocial.core.videosText
@@ -64,6 +65,8 @@ import org.voltr.antisocial.playback.Quality
 import org.voltr.antisocial.playback.applyQuality
 import org.voltr.antisocial.playback.buildPlayer
 import org.voltr.antisocial.playback.isStaleStream
+import org.voltr.antisocial.playback.positionSeconds
+import org.voltr.antisocial.playback.reportTo
 import org.voltr.antisocial.playback.qualitiesOf
 
 private const val SEEK_STEP_MS = 10_000L
@@ -103,6 +106,8 @@ fun PlayerScreen(
             ?.takeIf { items.any { item -> item.id == route.id } }
     }
     BackHandler(onBack = onBack)
+    // Outside the key below, so reloading the streams doesn't report a second viewing.
+    val reporter = remember(route.id) { PlaybackReporter({ services.youtube.report(it) }, services.scope) }
 
     when (val state = load.state) {
         Load.Loading -> Message { Preparing() }
@@ -114,7 +119,7 @@ fun PlayerScreen(
             }
         }
         is Load.Ready -> androidx.compose.runtime.key(state.value) {
-            VideoPlayer(services, state.value, route, nextVideo, onBack, onNext, onChannel, reload = {
+            VideoPlayer(services, state.value, reporter, route, nextVideo, onBack, onNext, onChannel, reload = {
                 entry.data = null
                 load.retry()
             })
@@ -163,6 +168,7 @@ private fun FocusedAction(text: String, onClick: () -> Unit, primary: Boolean = 
 private fun VideoPlayer(
     services: Services,
     streams: Streams,
+    reporter: PlaybackReporter,
     route: Route.Watch,
     next: Video?,
     onBack: () -> Unit,
@@ -256,6 +262,8 @@ private fun VideoPlayer(
                     qualities = qualitiesOf(tracks)
                 }
             })
+            reporter.opened(streams.tracking)
+            reportTo(reporter)
             if (resumeAt > 5_000) seekTo(resumeAt)
             setPlaybackSpeed(speed)
             // Loading is free; playing waits for a check-in.
@@ -272,6 +280,7 @@ private fun VideoPlayer(
             resumeAt = created.currentPosition
             watch.stretches.observe(created.currentPosition / 1000.0, created.isPlaying)
             if (ending != Ending.Finished) saved.edit().putLong(video.id, resumeAt).apply()
+            reporter.left(created.positionSeconds)
             created.release()
             player = null
             // Report the last few seconds, even though the screen is going away.
@@ -286,6 +295,7 @@ private fun VideoPlayer(
         while (true) {
             if (seekTarget == null) position = current.currentPosition
             watch.stretches.observe(current.currentPosition / 1000.0, current.isPlaying)
+            reporter.tick(current.positionSeconds, current.isPlaying)
             if (watch.due() && (current.isPlaying || !watch.stretches.isEmpty || held != null)) checkIn()
             if (current.isPlaying && !watch.mayPlay()) {
                 current.pause()

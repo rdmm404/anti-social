@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.voltr.antisocial.core.Api
 import org.voltr.antisocial.core.Budget
+import org.voltr.antisocial.core.PlaybackReporter
 import org.voltr.antisocial.core.PlayerControl
 import org.voltr.antisocial.core.Streams
 import org.voltr.antisocial.core.Verdict
@@ -70,6 +71,8 @@ class Watching(
     api: Api,
     private val budget: Budget,
     val streams: Streams,
+    /** Kept by the caller across a reload, so one viewing is reported once. */
+    private val reporter: PlaybackReporter,
     private val positions: Positions,
     private val scope: CoroutineScope,
     /** Where to start, when a link says so. Otherwise where it was left. */
@@ -117,6 +120,8 @@ class Watching(
         exo.setHandleAudioBecomingNoisy(true)
         // Keeps the CPU and Wi-Fi awake with the screen off.
         exo.setWakeMode(C.WAKE_MODE_NETWORK)
+        reporter.opened(streams.tracking)
+        exo.reportTo(reporter)
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) = _state.update { it.copy(playing = isPlaying) }
 
@@ -166,6 +171,7 @@ class Watching(
             var sinceSave = 0L
             while (true) {
                 viewing.tick()
+                reporter.tick(exo.positionSeconds, exo.isPlaying)
                 _state.update { it.copy(positionMs = exo.currentPosition) }
                 sinceSave += POLL_MS
                 if (sinceSave >= SAVE_MS && _state.value.ending == Ending.None) {
@@ -226,6 +232,8 @@ class Watching(
         if (released) return
         released = true
         loop?.cancel()
+        // Before the pause that closing makes, so leaving is one report.
+        reporter.left(exo.positionSeconds)
         if (_state.value.ending == Ending.None) positions.put(videoId, exo.currentPosition)
         // The last check-in outlives this, on the owner's scope; the player goes once it's sent.
         scope.launch {
