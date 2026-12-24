@@ -71,6 +71,7 @@ private const val CONTROLS_HIDE_MS = 4_000L
 private const val POSITION_POLL_MS = 500L
 // Holding a key only moves the target, and the jump happens once the key has settled.
 private const val SEEK_SETTLE_MS = 600L
+private const val DOT_MS = 500L
 private val SPEEDS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f)
 
 private enum class Ending { None, Finished, Failed }
@@ -104,7 +105,7 @@ fun PlayerScreen(
     BackHandler(onBack = onBack)
 
     when (val state = load.state) {
-        Load.Loading -> Message { Label("Loading video…", Type.muted) }
+        Load.Loading -> Message { Preparing() }
         is Load.Failed -> Message {
             Label(state.message, Type.problem)
             Row(horizontalArrangement = Arrangement.spacedBy(Unit5 * 2)) {
@@ -119,6 +120,20 @@ fun PlayerScreen(
             })
         }
     }
+}
+
+/** The first video after a YouTube update takes a while, so the dots move to show it isn't stuck. */
+@Composable
+private fun Preparing() {
+    var dots by remember { mutableIntStateOf(3) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(DOT_MS)
+            dots = dots % 3 + 1
+        }
+    }
+    // Padded to one width with spaces that count, so the words stay put.
+    Label("Preparing video" + ".".repeat(dots).padEnd(3, '\u00A0'), Type.muted)
 }
 
 @Composable
