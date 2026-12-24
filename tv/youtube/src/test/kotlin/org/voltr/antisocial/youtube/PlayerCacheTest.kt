@@ -194,4 +194,15 @@ class SolverFailureTest {
         assertEquals("Can't reach YouTube (IOException).", error.message)
         assertEquals(2, youtube.downloads())
     }
+
+    @Test
+    fun `a new player's script is let go when the video can't be played`() = runBlocking {
+        val app = youtube.app()
+        youtube.unplayable = true
+        assertFailsWith<YouTubeError> { app.streams("abcdefghijk") }
+        youtube.unplayable = false
+        app.streams("abcdefghijk")
+        // Downloaded again for the solver, since it wasn't still being held.
+        assertEquals(2, youtube.downloads())
+    }
 }

@@ -110,8 +110,6 @@ class NewPipeYouTube internal constructor(
             solver.solve(playerUrl, challenges)
         } catch (e: SolverError) {
             throw YouTubeError("Couldn't unscramble YouTube's stream addresses.", e)
-        } finally {
-            scripts.drop()
         }
         return urls.associateWith { url ->
             N_PARAM.find(url)?.let { m -> url.replaceRange(m.groups[1]!!.range, answers.getValue(m.groupValues[1])) } ?: url
@@ -155,7 +153,15 @@ class NewPipeYouTube internal constructor(
         ChannelPage(id, info.name, tab.relatedItems.toVideos(fallbackChannel = info.name, fallbackChannelId = channelIdOf(info.url)))
     }
 
-    override suspend fun streams(videoId: String): Streams = Timing.timedSuspend("streams (total)") { streamsTimed(videoId) }
+    override suspend fun streams(videoId: String): Streams = Timing.timedSuspend("streams (total)") {
+        try {
+            streamsTimed(videoId)
+        } finally {
+            // A new player's script is held from the TV page for the solver: 2.5 MB to let go of
+            // however this ends.
+            scripts.drop()
+        }
+    }
 
     private suspend fun streamsTimed(videoId: String): Streams = extract {
         if (!VIDEO_ID.matches(videoId)) throw YouTubeError("Not a video id.")
