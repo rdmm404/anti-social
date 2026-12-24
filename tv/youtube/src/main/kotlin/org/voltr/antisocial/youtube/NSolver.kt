@@ -60,24 +60,29 @@ private const val KEPT_PLAYERS = 3
  * What's kept on disk of the last few players used, so a player is parsed once, not per start
  * or each time YouTube switches back to it: its preprocessed script and its timestamp, in
  * files named for its address. The least recently used makes room for a new one.
+ *
+ * A prepared script is only as good as the [solverScripts] that made it, so its name carries
+ * their hash, and an app with other scripts prepares the player again.
  */
-class SolverCache(private val dir: File) {
+class SolverCache(private val dir: File, solverScripts: () -> String = ::builtinScripts) {
+    /** What the engine runs to prepare a player and to load a prepared one. */
+    val scripts: String by lazy(solverScripts)
+
+    /** The name's ending for a player these [scripts] prepared. */
+    private val prepared by lazy { "${hash(scripts)}.js" }
+
     /** The kept players, the most recently used first. */
     private val recent = File(dir, "recent")
 
-    init {
-        takeOverSinglePlayerCache()
-    }
+    @Synchronized
+    fun load(playerUrl: String): String? = read(file(key(playerUrl), prepared))
 
     @Synchronized
-    fun load(playerUrl: String): String? = read(file(key(playerUrl), "js"))
-
-    @Synchronized
-    fun has(playerUrl: String): Boolean = file(key(playerUrl), "js").isFile
+    fun has(playerUrl: String): Boolean = file(key(playerUrl), prepared).isFile
 
     @Synchronized
     fun store(playerUrl: String, preprocessed: String) {
-        write(file(key(playerUrl), "js"), preprocessed)
+        write(file(key(playerUrl), prepared), preprocessed)
         used(playerUrl)
     }
 
@@ -94,37 +99,30 @@ class SolverCache(private val dir: File) {
         used(playerUrl)
     }
 
-    /** Forgets a script that doesn't load. Its timestamp, read from YouTube's own, stays. */
+    /** Forgets a script that doesn't work. Its timestamp, read from YouTube's own, stays. */
     @Synchronized
     fun drop(playerUrl: String) {
-        file(key(playerUrl), "js").delete()
+        file(key(playerUrl), prepared).delete()
     }
 
     /** Notes that the player at [playerUrl] is the one in use, and lets go of any past the few kept. */
     @Synchronized
     fun used(playerUrl: String) {
         val key = key(playerUrl)
+        // Other scripts' work, and what an older app kept its one timestamp in.
+        dir.listFiles { f -> f.name.startsWith("player-") && f.name.endsWith(".js") && !f.name.endsWith(prepared) }
+            ?.forEach { it.delete() }
+        File(dir, "timestamp").delete()
         val files = dir.listFiles { f -> f.name.startsWith("player-") }.orEmpty()
         val present = files.map { it.name.removePrefix("player-").substringBefore('.') }.toSet()
         // A file the list doesn't name, such as an older app's, counts as used longest ago.
         val order = (listOf(key) + read(recent)?.lines().orEmpty().filter { it in present } + present).distinct()
         order.drop(KEPT_PLAYERS).forEach { old ->
-            file(old, "js").delete()
+            file(old, prepared).delete()
             file(old, "sts").delete()
         }
         // Only for choosing what to evict: losing it costs a preparation at worst.
         runCatching { write(recent, order.take(KEPT_PLAYERS).joinToString("\n")) }
-    }
-
-    /** An older app kept one player, its script named as now and its timestamp in a file of its own. */
-    private fun takeOverSinglePlayerCache() {
-        val old = File(dir, "timestamp")
-        if (!old.isFile) return
-        runCatching {
-            val (url, timestamp) = old.readLines()
-            storeTimestamp(url, timestamp.toInt())
-        }
-        old.delete()
     }
 
     private fun file(key: String, kind: String) = File(dir, "player-$key.$kind")
@@ -139,7 +137,9 @@ class SolverCache(private val dir: File) {
         if (!partial.renameTo(file)) throw IOException("Can't write ${file.name}")
     }
 
-    private fun key(playerUrl: String) = MessageDigest.getInstance("SHA-256").digest(playerUrl.toByteArray())
+    private fun key(playerUrl: String) = hash(playerUrl)
+
+    private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
         .joinToString("") { "%02x".format(it) }.take(16)
 }
 
@@ -191,7 +191,6 @@ class NSolver(
     private val runtimes: JsRuntimeFactory,
     private val cache: SolverCache,
     private val fetchPlayer: (playerUrl: String) -> String,
-    private val scripts: () -> String = ::builtinScripts,
     private val idleMillis: Long = RELEASE_IDLE_MILLIS,
 ) {
     @Volatile private var worker: Thread? = null
@@ -206,10 +205,12 @@ class NSolver(
     /** How many videos are waiting for an answer. */
     private val waiting = AtomicInteger()
 
-    // All three are the solver thread's own.
+    // All of these are the solver thread's own.
     private var runtime: JsRuntime? = null
     private var loadedPlayer: String? = null
     private var idle: ScheduledFuture<*>? = null
+    /** Whether the call under way parsed the player itself. */
+    private var parsedNow = false
 
     /** The answer for each of [challenges] (`n` values), for the player at [playerUrl]. */
     fun solve(playerUrl: String, challenges: List<String>): Map<String, String> {
@@ -218,7 +219,7 @@ class NSolver(
         waiting.incrementAndGet()
         // Whatever is being prepared now has someone waiting for it.
         worker?.priority = Thread.NORM_PRIORITY
-        val output = try {
+        return try {
             onSolverThread {
                 Timing.log("n solve: waited ${(System.nanoTime() - asked) / 1_000_000} ms for the solver, ${challenges.size} challenges")
                 withPlayer(playerUrl) {
@@ -228,14 +229,19 @@ class NSolver(
                             put("challenges", JsonArray(challenges.map(::JsonPrimitive)))
                         })
                     }
-                    Timing.timed("n solve: run webSolveLoaded for ${challenges.size} challenges") {
+                    val output = Timing.timed("n solve: run webSolveLoaded for ${challenges.size} challenges") {
                         parse(run("JSON.stringify(webSolveLoaded($request));"))
                     }
+                    // Read while the player is still at hand: a wrong answer is its failure too.
+                    answers(output, challenges)
                 }
             }
         } finally {
             waiting.decrementAndGet()
         }
+    }
+
+    private fun answers(output: JsonObject, challenges: List<String>): Map<String, String> {
         val response = (output["responses"] as? JsonArray)?.firstOrNull()?.jsonObject
             ?: throw SolverError("The n solver gave no response")
         if (response.string("type") == "error") throw SolverError("The n solver: ${response.string("error")}")
@@ -268,23 +274,54 @@ class NSolver(
         throw e.cause ?: e
     }
 
-    /** Runs [block] with the player loaded, then starts the idle time over. */
+    /**
+     * Runs [block] with the player loaded, then starts the idle time over. A kept player can
+     * load and still not work, so when the solver fails with one it's thrown away, and tried
+     * once more, parsed afresh.
+     */
     private fun <T> withPlayer(playerUrl: String, block: () -> T): T {
         idle?.cancel(false)
+        parsedNow = false
         try {
-            loadPlayer(playerUrl)
-            // Failing to note it mustn't fail a video.
-            runCatching { cache.used(playerUrl) }
-            return block()
-        } catch (e: SolverError) {
+            return try {
+                attempt(playerUrl, block)
+            } catch (e: SolverError) {
+                discard(playerUrl)
+                // Parsed just now: parsing it again would only fail again.
+                if (parsedNow) throw e
+                LOG.warning("The kept player for the n solver failed, so it's parsed again: ${e.message}")
+                try {
+                    attempt(playerUrl, block)
+                } catch (again: SolverError) {
+                    discard(playerUrl)
+                    throw again
+                }
+            }
+        } catch (e: IOException) {
+            // The script couldn't be downloaded, which is no fault of the solver's.
             dispose()
             throw e
-        } catch (e: Exception) {
-            dispose()
-            throw SolverError("The n solver failed: ${e.message}", e)
         } finally {
             idle = runtime?.let { thread.schedule({ dispose() }, idleMillis, TimeUnit.MILLISECONDS) }
         }
+    }
+
+    private fun <T> attempt(playerUrl: String, block: () -> T): T = try {
+        loadPlayer(playerUrl)
+        // Failing to note it mustn't fail a video.
+        runCatching { cache.used(playerUrl) }
+        block()
+    } catch (e: SolverError) {
+        throw e
+    } catch (e: IOException) {
+        throw e
+    } catch (e: Exception) {
+        throw SolverError("The n solver failed: ${e.message}", e)
+    }
+
+    private fun discard(playerUrl: String) {
+        dispose()
+        cache.drop(playerUrl)
     }
 
     private fun loadPlayer(playerUrl: String) {
@@ -294,7 +331,7 @@ class NSolver(
         val fresh = Timing.timed("engine create (V8.createV8Runtime)") { runtimes.create() }
         runtime = fresh
         // The libraries and the solver core: parsed once for this engine.
-        Timing.timed("run solver libraries (scripts())") { run(scripts()) }
+        Timing.timed("run solver libraries (scripts())") { run(cache.scripts) }
 
         val loadStart = System.currentTimeMillis()
         Timing.timed("cache read from disk", { s: String? -> if (s == null) "miss" else "${s.length} chars" }) { cache.load(playerUrl) }?.let { cached ->
@@ -307,6 +344,7 @@ class NSolver(
             cache.drop(playerUrl)
         }
 
+        parsedNow = true
         val started = System.currentTimeMillis()
         val source = Timing.timed("fetch player for solver", { s: String -> "${s.length} chars" }) { fetchPlayer(playerUrl) }
         val preprocessed = Timing.timed("preprocess player", { s: String -> "${s.length} chars" }) { preprocess(source) }

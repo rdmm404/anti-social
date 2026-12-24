@@ -1,10 +1,12 @@
 package org.voltr.antisocial.youtube
 
 import kotlinx.coroutines.runBlocking
+import org.voltr.antisocial.core.YouTubeError
 import java.io.File
 import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -30,9 +32,12 @@ class PlayerCacheTest {
         assertEquals(fakeScript(youtube.timestampOf(player)), youtube.js.answered.last())
     }
 
-    private fun kept() = youtube.dir.list()!!.filter { it.endsWith(".js") }.toSet()
+    private fun kept() = youtube.dir.list()!!.filter { it.endsWith(".js") }.map { it.substringBefore('.') }.toSet()
 
-    private fun files(vararg players: String) = players.map { "player-${key(it)}.js" }.toSet()
+    private fun files(vararg players: String) = players.map { "player-${key(it)}" }.toSet()
+
+    private fun script(player: String) =
+        youtube.dir.listFiles()!!.single { it.name.startsWith("player-${key(player)}.") && it.name.endsWith(".js") }
 
     @Test
     fun `going back to a player doesn't prepare or download it again`() {
@@ -63,8 +68,8 @@ class PlayerCacheTest {
 
     @Test
     fun `a player the engine already holds still counts as used`() {
-        val cache = SolverCache(youtube.dir)
-        val solver = NSolver(youtube.js, cache, { "player" }, { "" })
+        val cache = SolverCache(youtube.dir) { "" }
+        val solver = NSolver(youtube.js, cache, { "player" })
         solver.solve(url("a"), listOf("n"))
         cache.storeTimestamp(url("b"), 2)
         cache.storeTimestamp(url("c"), 3)
@@ -80,7 +85,7 @@ class PlayerCacheTest {
     fun `a player that won't load is dropped alone`() {
         open("a")
         open("b")
-        File(youtube.dir, "player-${key("a")}.js").writeText("half a play")
+        script("a").writeText("half a play")
         open("a")
         assertEquals(3, youtube.js.preparations)
         assertEquals(3, youtube.downloads())
@@ -115,25 +120,78 @@ class PlayerCacheTest {
     }
 
     @Test
-    fun `an older app's single player is taken over`() {
-        open("a")
-        // As the app before kept it: the script named the same, the timestamp in one file.
-        File(youtube.dir, "player-${key("a")}.sts").delete()
-        File(youtube.dir, "recent").delete()
-        File(youtube.dir, "timestamp").writeText("${url("a")}\n${youtube.timestampOf("a")}")
+    fun `an older app's single player is cleared away and prepared again`() {
+        youtube.dir.mkdirs()
+        // As the app before kept it: a script that doesn't say which solver made it.
+        File(youtube.dir, "player-${key("a")}.js").writeText("prepared by who knows")
+        File(youtube.dir, "timestamp").writeText("${url("a")}\n1")
         open("a")
         assertEquals(1, youtube.js.preparations)
-        assertEquals(1, youtube.downloads())
         assertFalse(File(youtube.dir, "timestamp").exists())
-        open("b")
-        assertEquals(files("a", "b"), kept())
+        assertFalse(File(youtube.dir, "player-${key("a")}.js").exists())
+        assertEquals(files("a"), kept())
     }
 
     @Test
-    fun `an unreadable leftover from an older app is thrown away`() {
-        File(youtube.dir, "timestamp").writeText("nonsense")
-        open("a")
-        assertFalse(File(youtube.dir, "timestamp").exists())
-        assertTrue(files("a") == kept())
+    fun `other solver scripts don't reuse a prepared player, but keep its timestamp`() {
+        val old = SolverCache(youtube.dir) { "one solver" }
+        old.storeTimestamp(url("a"), 1)
+        old.store(url("a"), "prepared by one solver")
+        val same = SolverCache(youtube.dir) { "one solver" }
+        assertEquals("prepared by one solver", same.load(url("a")))
+        val new = SolverCache(youtube.dir) { "another solver" }
+        assertFalse(new.has(url("a")))
+        assertNull(new.load(url("a")))
+        assertEquals(1, new.timestamp(url("a")))
+        new.store(url("a"), "prepared by another")
+        assertNull(old.load(url("a")))
+        assertEquals(1, youtube.dir.list()!!.count { it.endsWith(".js") })
+    }
+}
+
+class SolverFailureTest {
+    private val youtube = FakeYouTube()
+
+    private fun open() = runBlocking { youtube.app().streams("abcdefghijk") }
+
+    private fun kept() = youtube.dir.listFiles()!!.filter { it.name.endsWith(".js") }
+
+    @Test
+    fun `a kept player that loads but doesn't work is parsed again, once`() {
+        open()
+        val good = kept().single().readText()
+        kept().single().writeText("prepared wrongly")
+        youtube.js.broken = { it == "wrongly" }
+        assertEquals("https://v.example/video?n=scrambled-solved", open().video.single().url)
+        assertEquals(2, youtube.js.preparations)
+        assertEquals(good, kept().single().readText())
+    }
+
+    @Test
+    fun `when parsing again doesn't help there's one error, and nothing bad is kept`() {
+        open()
+        youtube.js.broken = { true }
+        val error = assertFailsWith<YouTubeError> { open() }
+        assertEquals("Couldn't unscramble YouTube's stream addresses.", error.message)
+        assertEquals(2, youtube.js.preparations)
+        assertTrue(kept().isEmpty())
+    }
+
+    @Test
+    fun `a player parsed just now isn't parsed a second time`() {
+        youtube.js.broken = { true }
+        assertFailsWith<YouTubeError> { open() }
+        assertEquals(1, youtube.js.preparations)
+        assertTrue(kept().isEmpty())
+    }
+
+    @Test
+    fun `a failed download is a network error, and isn't retried`() {
+        open()
+        kept().single().delete()
+        youtube.scriptFails = true
+        val error = assertFailsWith<YouTubeError> { open() }
+        assertEquals("Can't reach YouTube (IOException).", error.message)
+        assertEquals(2, youtube.downloads())
     }
 }

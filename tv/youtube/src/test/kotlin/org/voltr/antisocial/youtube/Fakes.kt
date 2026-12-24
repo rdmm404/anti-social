@@ -36,6 +36,8 @@ internal class FakeJs : JsRuntimeFactory {
     @Volatile var loaded = ""
     /** The player loaded at each answer. */
     val answered = CopyOnWriteArrayList<String>()
+    /** Which loaded players fail to answer. */
+    @Volatile var broken: (String) -> Boolean = { false }
 
     override fun create(): JsRuntime {
         engines++
@@ -59,6 +61,7 @@ internal class FakeJs : JsRuntimeFactory {
                 }
                 if (script.startsWith("JSON.stringify(webSolveLoaded(")) {
                     val asked = Regex(""""challenges":\[(.*?)]""").find(script)!!.groupValues[1]
+                    if (broken(loaded)) return """{"type":"result","responses":[{"type":"error","error":"broken"}]}"""
                     answered += loaded
                     val answers = asked.split(",").joinToString(",") { "$it:${it.dropLast(1)}-solved\"" }
                     return """{"type":"result","responses":[{"type":"result","data":{$answers}}]}"""
@@ -102,6 +105,8 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
     @Volatile var player = "one"
     @Volatile var nextFails = false
     @Volatile var tvFails = false
+    @Volatile var scriptFails = false
+    @Volatile var unplayable = false
     /** Holds /next until counted down. */
     var next = CountDownLatch(0)
     val asked = CopyOnWriteArrayList<String>()
@@ -121,12 +126,13 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
         asked += url
         var code = 200
         val body = when {
+            "/s/player/" in url && scriptFails -> throw java.io.IOException("offline")
             "/s/player/" in url -> fakeScript(timestampOf(url.substringAfter("/s/player/").substringBefore('/')))
             url.endsWith("/player") -> {
                 val body = okio.Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
                 timestamps += Regex(""""signatureTimestamp":(\d+)""").find(body)!!.groupValues[1].toInt()
                 duringPlayer?.also { duringPlayer = null }?.invoke()
-                PLAYER
+                if (unplayable) """{"playabilityStatus": {"status": "UNPLAYABLE"}}""" else PLAYER
             }
             url.endsWith("/next") -> {
                 check(next.await(10, TimeUnit.SECONDS))

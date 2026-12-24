@@ -124,7 +124,7 @@ class NSolverTest {
 class NSolverThreadTest {
     private val js = FakeJs()
     private fun solver(idleMillis: Long = 60_000) = NSolver(
-        js, SolverCache(Files.createTempDirectory("nsolver").toFile()), { "player" }, { "" }, idleMillis,
+        js, SolverCache(Files.createTempDirectory("nsolver").toFile()) { "" }, { "player" }, idleMillis,
     )
 
     @Test
