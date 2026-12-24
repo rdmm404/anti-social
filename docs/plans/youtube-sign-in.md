@@ -78,7 +78,7 @@ Done when, on the home IP that YouTube is bot-checking, the TV and the phone sig
 ### 2. The library from YouTube, on the TV and the phone
 
 - Read the account's subscriptions, playlists and watch history through signed-in requests as SmartTube makes them (MediaServiceCore has the calls). They sit behind `core` interfaces like the rest of what comes from YouTube, and replace the server calls in `Api`.
-- Write subscribe and unsubscribe (proven live, 2026-12-24), and adding and removing a playlist's videos. Add and remove is proven on Watch later only: before building that step, check it on a playlist the owner made in YouTube.
+- Write subscribe and unsubscribe, and adding and removing a playlist's videos. All proven live on 2026-12-24, add and remove both on Watch later and on a private playlist the owner made in YouTube.
 - The apps don't create or delete playlists: that's done in YouTube itself. `playlist/create` was refused with our sign-in as TV, Samsung TV and WEB (400, tested 2026-12-23 and 24), for an unknown reason. SmartTube sends it as WEB, ignores errors and keeps a local copy, so its code is no proof that it works. Delete wasn't tested.
 - The phone's playlist import goes: saving a YouTube playlist is now YouTube's own.
 - History shows what the account watched. How much was watched stays in the ledger, and the settings page keeps its usage chart.
