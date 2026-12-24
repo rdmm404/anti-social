@@ -58,6 +58,8 @@ class SolverCache(private val dir: File) {
 
     fun load(key: String): String? = file(key).takeIf { it.isFile }?.readText()
 
+    fun has(key: String): Boolean = file(key).isFile
+
     fun store(key: String, value: String) {
         dir.mkdirs()
         // Only the current player is worth keeping: they're 4 MB each.
@@ -185,6 +187,9 @@ class NSolver(
             me.priority = Thread.NORM_PRIORITY
         }
     }
+
+    /** Whether the player at [playerUrl] has been parsed already, which is the slow part. */
+    fun isPrepared(playerUrl: String): Boolean = cache.has(playerUrl)
 
     /** Lets go of the engine now. */
     fun release() = onSolverThread { dispose() }

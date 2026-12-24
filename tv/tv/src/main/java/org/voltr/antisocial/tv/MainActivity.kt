@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.voltr.antisocial.core.SessionState
+import org.voltr.antisocial.core.stayReady
 
 class MainActivity : ComponentActivity() {
     private val services by lazy { servicesFor(this) }
@@ -100,7 +101,7 @@ private fun App(services: Services) {
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Off the main thread: the first use also sets the YouTube code up.
-            withContext(Dispatchers.Default) { services.youtube.warmUp() }
+            withContext(Dispatchers.Default) { services.youtube.stayReady() }
         }
     }
 

@@ -64,6 +64,7 @@ import org.voltr.antisocial.core.SessionState
 import org.voltr.antisocial.core.Video
 import org.voltr.antisocial.core.parseYouTubeLink
 import org.voltr.antisocial.core.sharedLink
+import org.voltr.antisocial.core.stayReady
 
 sealed interface Route {
     data object Search : Route
@@ -305,7 +306,7 @@ private fun App(
     LaunchedEffect(Unit) {
         activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Off the main thread: the first use also sets the YouTube code up.
-            withContext(Dispatchers.Default) { services.youtube.warmUp() }
+            withContext(Dispatchers.Default) { services.youtube.stayReady() }
         }
     }
 

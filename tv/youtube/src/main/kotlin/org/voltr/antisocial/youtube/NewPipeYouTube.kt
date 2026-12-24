@@ -201,16 +201,23 @@ class NewPipeYouTube internal constructor(
         )
     }
 
+    override suspend fun warmUp() = getReady(fresh = false)
+
+    override suspend fun checkPlayer() = getReady(fresh = true)
+
     /**
      * Does ahead of a video what it would otherwise wait for: the TV page, and the player
-     * loaded into the solver. A video asked for meanwhile shares this work: the page behind
-     * [TvContext]'s lock, the player on the solver's thread.
+     * loaded into the solver. A [fresh] look is the periodic one, which leaves the engine alone
+     * unless the player is one it hasn't prepared. A video asked for meanwhile shares this
+     * work: the page behind [TvContext]'s lock, the player on the solver's thread.
      */
-    override suspend fun warmUp(): Unit = withContext(Dispatchers.IO) {
+    private suspend fun getReady(fresh: Boolean): Unit = withContext(Dispatchers.IO) {
         if (!session.signedIn.value) return@withContext
         try {
-            val playerUrl = tv.get().playerUrl
-            Timing.timed("warm up: prepare the solver") { solver.prepare(playerUrl) }
+            val playerUrl = tv.get(fresh).playerUrl
+            if (!fresh || !solver.isPrepared(playerUrl)) {
+                Timing.timed("warm up: prepare the solver") { solver.prepare(playerUrl) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

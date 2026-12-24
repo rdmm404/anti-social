@@ -32,8 +32,9 @@ internal class TvContext(
     private var cached: Info? = null
     private var cachedAt = 0L
 
-    suspend fun get(): Info = lock.withLock {
-        cached?.takeIf { now() - cachedAt < TTL_MILLIS }?.let { Timing.log("tv info: cached"); return it }
+    /** From the last hour's page, unless [fresh] asks for the page as it is now. */
+    suspend fun get(fresh: Boolean = false): Info = lock.withLock {
+        cached?.takeIf { !fresh && now() - cachedAt < TTL_MILLIS }?.let { Timing.log("tv info: cached"); return it }
         val page = Timing.timed("tv page fetch") { auth.tvPage() }
         val info = Info(page.visitorData, scripts.timestamp(page.playerUrl), page.playerUrl)
         cached = info

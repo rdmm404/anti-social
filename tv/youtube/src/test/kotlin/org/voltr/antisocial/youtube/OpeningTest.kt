@@ -110,8 +110,24 @@ class WarmUpTest {
     fun `nothing is warmed up when signed out`() = runBlocking {
         youtube.signedIn = false
         youtube.app().warmUp()
+        youtube.app().checkPlayer()
         assertTrue(youtube.asked.isEmpty())
         assertEquals(0, youtube.js.engines)
+    }
+
+    @Test
+    fun `the periodic check prepares a new player, and leaves a prepared one alone`() = runBlocking {
+        youtube.app().warmUp()
+        val restarted = youtube.app()
+        restarted.checkPlayer()
+        assertEquals(1, youtube.js.engines)
+        youtube.player = "two"
+        restarted.checkPlayer()
+        assertEquals(2, youtube.js.preparations)
+        assertEquals(3, youtube.count("/tv"))
+        restarted.streams("abcdefghijk")
+        assertEquals(2, youtube.downloads())
+        assertEquals(2, youtube.js.preparations)
     }
 
     @Test

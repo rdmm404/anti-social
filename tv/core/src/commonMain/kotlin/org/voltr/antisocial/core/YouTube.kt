@@ -1,6 +1,21 @@
 package org.voltr.antisocial.core
 
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.delay
+
+const val PLAYER_CHECK_MILLIS = 30 * 60 * 1000L
+
+/**
+ * Keeps videos quick to open: warms up, then looks for a new player now and then. The apps run
+ * it while they're in the foreground, and cancel it when they leave.
+ */
+suspend fun YouTube.stayReady(): Nothing {
+    warmUp()
+    while (true) {
+        delay(PLAYER_CHECK_MILLIS)
+        checkPlayer()
+    }
+}
 
 /**
  * Everything the apps get from YouTube itself, from the device's own connection (ADR 0001).
@@ -24,6 +39,9 @@ interface YouTube {
      * signed out of YouTube. It never fails.
      */
     suspend fun warmUp()
+
+    /** Looks for a new YouTube player and prepares it if there is one. It never fails. */
+    suspend fun checkPlayer()
 
     /** The first page of top-level comments, as YouTube orders them. */
     suspend fun comments(videoId: String): List<Comment>
