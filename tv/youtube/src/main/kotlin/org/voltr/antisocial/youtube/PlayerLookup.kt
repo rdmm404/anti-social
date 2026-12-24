@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.voltr.antisocial.core.NotSignedIn
 import org.voltr.antisocial.core.Track
 import org.voltr.antisocial.core.VideoDetails
@@ -34,6 +35,8 @@ internal data class PlayerInfo(
     val streamingKeys: Set<String> = emptySet(),
     /** The signatures still to be solved, by the URL of the track that needs one. */
     val ciphers: Map<String, Cipher> = emptyMap(),
+    /** What a history report takes from this answer. */
+    val tracking: TrackingParameters? = null,
 ) {
     /** Playable means: OK, with something to put on screen and something to hear. */
     val playable get() = status == "OK" && video.isNotEmpty() && audio != null
@@ -44,6 +47,9 @@ internal data class PlayerInfo(
  * with the player the request named, is added to it as [parameter].
  */
 internal data class Cipher(val s: String, val parameter: String)
+
+/** The values in `playbackTracking`'s watch-time address that a report has to send back. */
+internal data class TrackingParameters(val ei: String, val vm: String, val of: String)
 
 /** A client that answered playable. */
 internal data class Playable(val client: PlayerClient, val info: PlayerInfo)
@@ -142,6 +148,17 @@ internal fun parsePlayer(json: JsonObject): PlayerInfo {
         hlsManifestUrl = streaming?.string("hlsManifestUrl"),
         streamingKeys = streaming?.keys.orEmpty(),
         ciphers = ciphers,
+        tracking = trackingParameters(json),
+    )
+}
+
+private fun trackingParameters(json: JsonObject): TrackingParameters? {
+    val watchtime = (json["playbackTracking"] as? JsonObject)?.get("videostatsWatchtimeUrl") as? JsonObject
+    val url = watchtime?.string("baseUrl")?.toHttpUrlOrNull() ?: return null
+    return TrackingParameters(
+        ei = url.queryParameter("ei") ?: return null,
+        vm = url.queryParameter("vm") ?: return null,
+        of = url.queryParameter("of") ?: return null,
     )
 }
 

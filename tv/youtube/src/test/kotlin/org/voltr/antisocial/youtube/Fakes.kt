@@ -111,6 +111,9 @@ private const val PLAYER = """{
   ]}
 }"""
 
+private val TRACKED = PLAYER.dropLast(1) + """, "playbackTracking": {"videostatsWatchtimeUrl":
+    {"baseUrl": "https://s.youtube.com/api/stats/watchtime?ei=e&vm=v&of=o"}}}"""
+
 private const val NEXT = """{"contents": {"twoColumnWatchNextResults": {"results": {"results": {"contents": [
   {"videoPrimaryInfoRenderer": {"title": {"simpleText": "A title"}}},
   {"videoSecondaryInfoRenderer": {"owner": {"videoOwnerRenderer": {"title": {"runs": [{"text": "A channel"}]}}},
@@ -136,6 +139,8 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
     @Volatile var unplayable = false
     /** Null for plain addresses; else whether only the sound's is ciphered. */
     @Volatile var cipheredMixed: Boolean? = null
+    /** Whether /player's answer says how to report the playback. */
+    @Volatile var tracked = false
     /** Holds /next until counted down. */
     var next = CountDownLatch(0)
     val asked = CopyOnWriteArrayList<String>()
@@ -161,7 +166,7 @@ internal class FakeYouTube(val dir: File = Files.createTempDirectory("youtube").
                 val body = okio.Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
                 timestamps += Regex(""""signatureTimestamp":(\d+)""").find(body)!!.groupValues[1].toInt()
                 duringPlayer?.also { duringPlayer = null }?.invoke()
-                if (unplayable) """{"playabilityStatus": {"status": "UNPLAYABLE"}}""" else cipheredMixed?.let(::ciphered) ?: PLAYER
+                if (unplayable) """{"playabilityStatus": {"status": "UNPLAYABLE"}}""" else cipheredMixed?.let(::ciphered) ?: if (tracked) TRACKED else PLAYER
             }
             url.endsWith("/next") -> {
                 check(next.await(10, TimeUnit.SECONDS))

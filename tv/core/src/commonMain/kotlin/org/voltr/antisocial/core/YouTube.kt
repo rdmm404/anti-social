@@ -43,6 +43,9 @@ interface YouTube {
     /** Looks for a new YouTube player and prepares it if there is one. It never fails. */
     suspend fun checkPlayer()
 
+    /** Sends one report to the account's watch history. It never fails. See [PlaybackReporter]. */
+    suspend fun report(report: PlaybackReport)
+
     /** The first page of top-level comments, as YouTube orders them. */
     suspend fun comments(videoId: String): List<Comment>
 
@@ -102,6 +105,8 @@ data class Streams(
      * couldn't be had stays as it is in [details]. Null when [details] already has everything.
      */
     val fullDetails: Deferred<VideoDetails>? = null,
+    /** For reporting the playback to the account's history. Null when the answer had none. */
+    val tracking: Tracking? = null,
 )
 
 /**

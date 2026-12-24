@@ -31,6 +31,8 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.voltr.antisocial.core.ChannelPage
 import org.voltr.antisocial.core.Comment
+import org.voltr.antisocial.core.PlaybackReport
+import org.voltr.antisocial.core.Tracking
 import org.voltr.antisocial.core.Streams
 import org.voltr.antisocial.core.Video
 import org.voltr.antisocial.core.VideoDetails
@@ -98,6 +100,7 @@ class NewPipeYouTube internal constructor(
         PlayerRequests(session, playerHttp).let { requests -> { client, id, info -> requests.fetch(client, id, info) } },
     )
     private val solver = NSolver(js, players, fetchPlayer = scripts::source)
+    private val reports = ReportRequests(session, playerHttp)
 
     /** For what a caller doesn't wait for. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -218,8 +221,15 @@ class NewPipeYouTube internal constructor(
             video = chosen.map { it.copy(url = fast(it.url)) },
             audio = audio.copy(url = fast(audio.url)),
             headers = mapOf("User-Agent" to client.userAgent),
+            tracking = info.tracking?.let { tracking ->
+                // Without a length nothing gets recorded.
+                val length = info.details?.durationSeconds?.takeIf { it > 0 } ?: return@let null
+                Tracking(videoId, tracking.ei, tracking.vm, tracking.of, length, page.visitorData)
+            },
         )
     }
+
+    override suspend fun report(report: PlaybackReport) = withContext(Dispatchers.IO) { reports.send(report) }
 
     override suspend fun warmUp() = getReady(fresh = false)
 

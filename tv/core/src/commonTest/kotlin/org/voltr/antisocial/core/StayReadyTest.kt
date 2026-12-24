@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 
 class StayReadyTest {
     private class Counting : YouTube {
+        override suspend fun report(report: PlaybackReport) = Unit
         var warmUps = 0
         var checks = 0
 
