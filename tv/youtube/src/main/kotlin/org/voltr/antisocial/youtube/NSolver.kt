@@ -11,11 +11,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.security.MessageDigest
-import java.util.Timer
-import java.util.TimerTask
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -124,6 +124,7 @@ class NSolver(
     private val cache: SolverCache,
     private val fetchPlayer: (playerUrl: String) -> String,
     private val scripts: () -> String = ::builtinScripts,
+    private val idleMillis: Long = RELEASE_IDLE_MILLIS,
 ) {
     @Volatile private var worker: Thread? = null
     private val thread = ScheduledThreadPoolExecutor(1) { task ->
@@ -132,16 +133,15 @@ class NSolver(
             it.priority = Thread.NORM_PRIORITY
             worker = it
         }
-    }
+    }.apply { removeOnCancelPolicy = true }
 
     /** How many videos are waiting for an answer. */
     private val waiting = AtomicInteger()
 
-    // All of these are the solver thread's own.
+    // All three are the solver thread's own.
     private var runtime: JsRuntime? = null
     private var loadedPlayer: String? = null
-    private var lastUsed = 0L
-    private var timer: Timer? = null
+    private var idle: ScheduledFuture<*>? = null
 
     /** The answer for each of [challenges] (`n` values), for the player at [playerUrl]. */
     fun solve(playerUrl: String, challenges: List<String>): Map<String, String> {
@@ -200,8 +200,9 @@ class NSolver(
         throw e.cause ?: e
     }
 
-    /** Runs [block] with the player loaded. */
+    /** Runs [block] with the player loaded, then starts the idle time over. */
     private fun <T> withPlayer(playerUrl: String, block: () -> T): T {
+        idle?.cancel(false)
         try {
             loadPlayer(playerUrl)
             return block()
@@ -212,20 +213,7 @@ class NSolver(
             dispose()
             throw SolverError("The n solver failed: ${e.message}", e)
         } finally {
-            lastUsed = System.currentTimeMillis()
-            scheduleRelease()
-        }
-    }
-
-    private fun scheduleRelease() {
-        if (timer != null || runtime == null) return
-        timer = Timer("n-solver-release", true).also {
-            it.schedule(object : TimerTask() {
-                override fun run() = thread.execute {
-                    timer = null
-                    if (System.currentTimeMillis() - lastUsed >= RELEASE_IDLE_MILLIS) dispose() else scheduleRelease()
-                }
-            }, RELEASE_IDLE_MILLIS)
+            idle = runtime?.let { thread.schedule({ dispose() }, idleMillis, TimeUnit.MILLISECONDS) }
         }
     }
 

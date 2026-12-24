@@ -123,7 +123,9 @@ class NSolverTest {
 
 class NSolverThreadTest {
     private val js = FakeJs()
-    private fun solver() = NSolver(js, SolverCache(Files.createTempDirectory("nsolver").toFile()), { "player" }, { "" })
+    private fun solver(idleMillis: Long = 60_000) = NSolver(
+        js, SolverCache(Files.createTempDirectory("nsolver").toFile()), { "player" }, { "" }, idleMillis,
+    )
 
     @Test
     fun `the engine is made, used and released on one thread`() {
@@ -144,6 +146,21 @@ class NSolverThreadTest {
         assertTrue(js.preparingAt < Thread.NORM_PRIORITY)
         solver.solve("two", listOf("abc"))
         assertEquals(Thread.NORM_PRIORITY, js.preparingAt)
+        solver.release()
+    }
+
+    @Test
+    fun `the engine is let go once it has been idle, counted from the last use`() {
+        val solver = solver(idleMillis = 1_000)
+        solver.solve("one", listOf("abc"))
+        Thread.sleep(600)
+        solver.solve("one", listOf("abc"))
+        Thread.sleep(600)
+        assertEquals(0, js.closed)
+        Thread.sleep(900)
+        assertEquals(1, js.closed)
+        solver.solve("one", listOf("abc"))
+        assertEquals(2, js.engines)
         solver.release()
     }
 }
