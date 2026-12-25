@@ -12,7 +12,9 @@ What's left, in the order I expect to do it. What exists is in [architecture/](a
 
 YouTube bot-checks anonymous requests from the home IP, so playback fails. Signed in, it works. The phone and TV sign in with a code, the extension uses the browser's session, and the library moves to the YouTube account.
 
-Four slices: signed-in playback on the TV and phone, the library from YouTube on the TV and phone, the extension on YouTube's own library, and deleting the server's library. The first is built and in beta (`phone-v0.2.0-beta.4`, `tv-v0.4.0-beta.1`). See [plans/youtube-sign-in.md](plans/youtube-sign-in.md).
+Four slices: signed-in playback on the TV and phone, the library from YouTube on the TV and phone, the extension on YouTube's own library, and deleting the server's library. The first is built and in beta, and the second has started: reporting playback, which puts what the apps play into the account's history, is in `phone-v0.2.0-beta.5` and `tv-v0.4.0-beta.2`. **Next is the second step of slice 2: showing the account's history in the apps** (then subscriptions, then playlists; the apps won't create playlists, because YouTube refuses it with our sign-in). See [plans/youtube-sign-in.md](plans/youtube-sign-in.md), which also holds what the spike found.
+
+**Before the stable tags** (`phone-v0.2.0`, `tv-v0.4.0`), still to check on the real devices: playing a video in the TV's release build, `vi5Og7Tca_Q` on the phone, a video showing in YouTube's history with its position, and removing the device at myaccount.google.com putting the app back on its sign-in screen. The owner is trying the betas meanwhile. Then the test sign-ins (the emulators, the spike's two TVs) can be removed at myaccount.google.com, keeping the current phone and TV.
 
 ## Then: the server on Cloud Run, still one user
 

@@ -90,6 +90,50 @@ Done when a channel subscribed to on the phone shows on the TV and on youtube.co
 
 YouTube records nothing for a watch unless the player reports it (tested 2026-12-23): a signed-in `/player` request and the stream download leave no trace. So the apps report playback themselves, the first step of this slice ([architecture/android.md](../architecture/android.md#reporting-playback-to-youtube)). History, subscriptions and playlists are still to come.
 
+#### What the spike found (2026-12-23 and 24)
+
+Tried from a script with the owner's token, against the real account. The raw report and scripts are in `.verify/library-spike/` (git-ignored, with the owner's data), so everything the next steps need is here. **Tested** means seen live.
+
+**Reporting a watch** (step 1, built). A signed-in `/player` and the stream download record nothing. Two GETs to `www.youtube.com/api/stats/` do, with the TV user agent, `X-Goog-Visitor-Id`, `Referer: https://www.youtube.com/tv` and the bearer token. Both answer 204 whether or not they record, so only the account's history shows it worked. Tested.
+
+- `playback`: `ns=yt&ver=2&docid&cpn&ei&vm&of&len&cmt`, with `ei`, `vm` and `of` taken from the query of `playbackTracking.videostatsWatchtimeUrl` in the `/player` answer. The video shows in history 20 to 35 s later. Without `ei`, `vm` and `of` it records nothing.
+- `watchtime`: the same plus `st=0&et=<pos>&cmt=<pos>&final=1`. It sets the resume position (history shows `startTimeSeconds` and a percent bar) and can move it back. Alone, before a `playback`, it records nothing.
+- On 2026-12-24 the test apps' reports gave the right positions in history (22% and 51% for 3:23 and 5:27).
+
+**Reading the library.** All are `POST /youtubei/v1/browse` with the bearer token, as the **`TV` client** (`TVHTML5` 7.x, the Fire TV user agent, `tvAppInfo`). The Samsung TV client, right for `/player`, gives an empty answer, 400 or 500 here. WEB, MWEB, ANDROID and iOS give 400 to our token. No PoToken is needed. Tested.
+
+| What | `browseId` | Where the items are | Paging |
+| --- | --- | --- | --- |
+| Subscribed channels | `FEsubscriptions` | side-nav `tabRenderer`s, channel id (`UC…`) inside the URL-encoded `params`; 7 of 17 repeat above a separator | none seen |
+| Playlists | `FEplaylist_aggregation` | grid of tiles, `contentId` is the id | a continuation repeats the same two: stop when a page adds nothing new |
+| A playlist's videos | `VL<id>` (`VLWL` Watch later, `VLLL` Liked) | `playlistVideoListRenderer` tiles, with `isEditable` | `continuation`, about 15 a page |
+| History | `FEhistory` | grid tiles | `continuation`, 14 to 15 a page |
+| Which playlists hold a video | `playlist/get_add_to_playlist`, `{videoIds}` | `playlistAddToOptionRenderer`: id, title, `containsSelectedVideos`, privacy | none seen |
+
+A video tile has the id in `onSelectCommand.watchEndpoint.videoId`, the title in `metadata.tileMetadataRenderer.title`, the channel name and views and age in `lines`, the length in the thumbnail's time overlay, the channel id in the long-press menu, and the watched percent in the resume overlay. History has **no day and no minutes watched**, only the percent and the resume second. The day and minutes come from our ledger for videos watched in anti-social. Playlist ids are strings (`WL`, `LL`, `PL…`), where ours are integers. Counts and views arrive as words in the request's language, to be parsed. Collaboration channel lines read "A and …" in that language too.
+
+**Titles.** With `hl=en` these lists translate some titles (10 of 24 in the subscriptions feed). With `hl=zu` they are the originals, as in [original-titles.md](original-titles.md). Dates then arrive in Zulu (`zuluAgoText` lists them), and so do view counts ("233M ukubukwa", only the `M` suffix seen).
+
+**Writing**, all as the `TV` client, 200 `STATUS_SUCCEEDED` and visible in a read about 5 s later (the add-to flag in `get_add_to_playlist` lags about 18 s, so screens should update from the write's answer). Tested.
+
+| Action | Request |
+| --- | --- |
+| Subscribe, unsubscribe | `subscription/subscribe` and `subscription/unsubscribe`, `{channelIds:["UC…"], params:""}`. No `status` field in the answer, so 200 is all there is |
+| Add, remove a video | `browse/edit_playlist`, `{playlistId, actions:[{addedVideoId, action:"ACTION_ADD_VIDEO"}]}` and `{removedVideoId, action:"ACTION_REMOVE_VIDEO_BY_VIDEO_ID"}`. Works on Watch later and on a private playlist the owner made |
+
+Not possible: **creating a playlist.** `playlist/create` gave 400 as `TV`, Samsung TV and WEB, with and without `privacyStatus` and a video. The reason is unknown. Not tested: delete, privacy changes, saving someone else's playlist (`like/like`, `like/removelike`, read in SmartTube only).
+
+**Not tested yet:** history titles under `hl=zu`; history beyond five pages; a subscription list past 10 channels; a playlist shelf in `FElibrary` that the spike didn't open; reporting from a ciphered video, over a long playback, or with an `ei` hours old; brand accounts (the owner's login has one identity); whether reports change recommendations.
+
+**Steps:**
+
+1. **Report playback.** Built and merged to `main`, in `phone-v0.2.0-beta.5` and `tv-v0.4.0-beta.2`.
+2. **History from YouTube.** Next. Adds the `TV` browse request and the tile parser behind a `YouTubeLibrary` interface in `core`, read-only, replacing the server's history. The screens show YouTube's order, with day and minutes joined from the ledger by video id.
+3. **Subscriptions**, read and write.
+4. **Playlists**: list, play, add and remove. The phone's import goes.
+
+Until slice 3 the extension still reads the server's library, so it and the apps drift apart from step 3 on.
+
 ### 3. The extension uses YouTube's own library
 
 - Show YouTube's own Subscribe and Save again: remove their selectors from `css/hide.css`, and delete our `src/controls.ts`, `src/fromlist.ts` and `src/library.ts`.
